@@ -132,7 +132,7 @@ const config = defineConfig({
   base: '/BodyEcho/',
 })
 
-export default defineConfig(async ({ isPreview }) => {
-  if (!isPreview) await prepareMediaPipeAssets()
+export default defineConfig(async ({ isPreview, mode }) => {
+  if (!isPreview && mode !== 'test') await prepareMediaPipeAssets()
   return config
 })

@@ -25,6 +25,48 @@ const COMMAND_LABELS: Record<Command, string> = {
 
 const ALL_COMMANDS: Command[] = ["jump", "squat", "right", "left", "spinRight", "spinLeft"];
 
+// Does the body currently satisfy the active command? Returns true when met.
+// For hold-commands the caller manages the dwell timer.
+export const isCommandMet = (cmd: Command, joints: any, base: { x: number; y: number; sw: number }) => {
+  const nose = joints.nose;
+  if (!nose || nose.visibility < 0.5) return false;
+  const sw = base.sw;
+
+  switch (cmd) {
+    case "jump": {
+      // Whole body rises: nose well above baseline.
+      return nose.y < base.y - sw * 0.5;
+    }
+    case "squat": {
+      // Body lowers: nose well below baseline.
+      return nose.y > base.y + sw * 0.5;
+    }
+    case "right": {
+      // Mirrored canvas: moving to the child's right shifts nose +x on screen.
+      return nose.x > base.x + sw * 0.6;
+    }
+    case "left": {
+      return nose.x < base.x - sw * 0.6;
+    }
+    case "spinRight":
+    case "spinLeft": {
+      if (!joints.lShoulder || !joints.rShoulder) return false;
+      const curSw = Math.hypot(
+        joints.lShoulder.x - joints.rShoulder.x,
+        joints.lShoulder.y - joints.rShoulder.y
+      );
+      // Turning narrows the shoulder line (foreshortening).
+      const narrowed = curSw < sw * 0.7;
+      // Direction from shoulder depth (z): when turned, one shoulder is nearer.
+      const dz = (joints.lShoulder.z ?? 0) - (joints.rShoulder.z ?? 0);
+      // lShoulder is landmark 11 (child's left) → appears on screen right.
+      // Turning right (child's right forward) brings right shoulder closer (smaller z).
+      if (cmd === "spinRight") return narrowed && dz < -0.02;
+      return narrowed && dz > 0.02;
+    }
+  }
+};
+
 export const useCommandGame = ({
   calibrated,
   gameMode,
@@ -67,48 +109,6 @@ export const useCommandGame = ({
     }
     cmdRef.current = next;
     holdSinceRef.current = 0;
-  };
-
-  // Does the body currently satisfy the active command? Returns true when met.
-  // For hold-commands the caller manages the dwell timer.
-  const isCommandMet = (cmd: Command, joints: any, base: { x: number; y: number; sw: number }) => {
-    const nose = joints.nose;
-    if (!nose || nose.visibility < 0.5) return false;
-    const sw = base.sw;
-
-    switch (cmd) {
-      case "jump": {
-        // Whole body rises: nose well above baseline.
-        return nose.y < base.y - sw * 0.5;
-      }
-      case "squat": {
-        // Body lowers: nose well below baseline.
-        return nose.y > base.y + sw * 0.5;
-      }
-      case "right": {
-        // Mirrored canvas: moving to the child's right shifts nose +x on screen.
-        return nose.x > base.x + sw * 0.6;
-      }
-      case "left": {
-        return nose.x < base.x - sw * 0.6;
-      }
-      case "spinRight":
-      case "spinLeft": {
-        if (!joints.lShoulder || !joints.rShoulder) return false;
-        const curSw = Math.hypot(
-          joints.lShoulder.x - joints.rShoulder.x,
-          joints.lShoulder.y - joints.rShoulder.y
-        );
-        // Turning narrows the shoulder line (foreshortening).
-        const narrowed = curSw < sw * 0.7;
-        // Direction from shoulder depth (z): when turned, one shoulder is nearer.
-        const dz = (joints.lShoulder.z ?? 0) - (joints.rShoulder.z ?? 0);
-        // lShoulder is landmark 11 (child's left) → appears on screen right.
-        // Turning right (child's right forward) brings right shoulder closer (smaller z).
-        if (cmd === "spinRight") return narrowed && dz < -0.02;
-        return narrowed && dz > 0.02;
-      }
-    }
   };
 
   const updateAndDrawCommandGame = (
