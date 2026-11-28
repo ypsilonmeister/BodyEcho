@@ -8,12 +8,13 @@ import {
 } from "lucide-react";
 import BodyCanvas from "./components/BodyCanvas";
 import ControlPanel from "./components/ControlPanel";
-import { poseTracker } from "./utils/poseTracker";
+import { poseTracker, PoseSetupError } from "./utils/poseTracker";
 import type { PoseComplexity, PoseLandmarks } from "./utils/poseTracker";
 import { audioSynth } from "./utils/audioSynth";
 
+// Browser and internal error messages are English: they stay in the console.
 const getErrorMessage = (err: unknown, fallback: string) => {
-  return err instanceof Error && err.message ? err.message : fallback;
+  return err instanceof PoseSetupError ? err.message : fallback;
 };
 
 const getErrorName = (err: unknown) => {
