@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { 
   Camera, 
   AlertCircle, 
@@ -66,7 +66,9 @@ function App() {
   const prevComplexityRef = useRef<PoseComplexity>(complexity);
 
   // Sync settings with sub-utilities
-  useEffect(() => {
+  // Layout effect: the body class must be applied before BodyCanvas's effect
+  // reads the theme CSS variables (child effects run before parent effects).
+  useLayoutEffect(() => {
     document.body.className = `theme-${theme}`;
   }, [theme]);
 
