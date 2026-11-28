@@ -224,6 +224,9 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   // instantly re-trigger a different button — e.g. quitting a game and having
   // the centered menu button fire immediately. (ms epoch)
   const btnCooldownUntilRef = useRef<number>(0);
+  // Set when "完" fires: "戻" then moves to the center, under the same hand. Each
+  // hand listed here is ignored by the air buttons until it has moved away.
+  const doneHoldRef = useRef<{ x: number; y: number; hands: Set<"l" | "r"> } | null>(null);
 
   // Persistent smoothed joints array (for 33 landmarks)
   const smoothedJointsRef = useRef<Array<{ x: number; y: number; z: number; visibility: number } | null>>(
@@ -327,6 +330,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       quit: 0,
       done: 0
     };
+    doneHoldRef.current = null;
     resetPoseGame();
     resetTraceGame();
     clearKanjiCanvas();
@@ -701,14 +705,16 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
           // In Kanji game: also show Done button on the opposite side of center
           if (inGameKanji) {
+            const doneX = clampBtnX(btnCenterX - btnSpacing * 0.5);
             buttonsConfig.push({
               id: "done" as const,
-              x: clampBtnX(btnCenterX - btnSpacing * 0.5),
+              x: doneX,
               y: btnY,
               kanji: "完",
               reading: "できた！",
               isActive: false,
               action: () => {
+                doneHoldRef.current = { x: doneX, y: btnY, hands: new Set(["l", "r"]) };
                 triggerKanjiSuccessRef.current(width, height, colors, triggerFireworks);
               }
             });
@@ -720,10 +726,27 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         // overlap; without this, one hand could sit inside two buttons and drive
         // both ("複数選択"). Map: button id -> the pointer hovering it.
         const hoveredBy: Record<string, { x: number; y: number }> = {};
-        const pointers = [lPointer, rPointer].filter(
-          (p) => p && p.visibility > 0.65
-        ) as Array<{ x: number; y: number }>;
-        for (const ptr of pointers) {
+        if (!(gameModeRef.current && gameTypeRef.current === "kanji")) {
+          doneHoldRef.current = null;
+        }
+        const doneHold = doneHoldRef.current;
+        const hands = [
+          { side: "l" as const, ptr: lPointer, points: [joints.lIndex, joints.lWrist] },
+          { side: "r" as const, ptr: rPointer, points: [joints.rIndex, joints.rWrist] },
+        ];
+        for (const { side, ptr, points } of hands) {
+          if (!ptr || ptr.visibility <= 0.65) continue;
+          if (doneHold?.hands.has(side)) {
+            // Re-arm only when index AND wrist are outside the old "完" spot and
+            // every shown button, so an index flicker (pointer falls back to
+            // the wrist) doesn't count as letting go.
+            const zones = [doneHold, ...buttonsConfig];
+            const away = points.every((p) => !p || zones.every(
+              (z) => Math.hypot(p.x - z.x, p.y - z.y) >= collisionRadius
+            ));
+            if (!away) continue;
+            doneHold.hands.delete(side);
+          }
           let nearest: { id: string; x: number; y: number } | null = null;
           let nearestDist = collisionRadius;
           for (const btn of buttonsConfig) {
