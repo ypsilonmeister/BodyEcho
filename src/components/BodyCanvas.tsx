@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef, useEffect, useState } from "react";
 import { audioSynth } from "../utils/audioSynth";
 import usePoseMatchingGame from "./games/usePoseMatchingGame";
 import useSlowTraceGame from "./games/useSlowTraceGame";
@@ -14,6 +14,13 @@ import {
   updateAndDrawParticles,
   updateAndDrawRipples,
 } from "../utils/canvasDraw";
+import {
+  getKanjiLayout,
+  getAirButtonRadius,
+  AIR_BUTTON_HIT_SCALE,
+  KANJI_OVERLAY_TOP,
+  KANJI_OVERLAY_WIDTH,
+} from "../utils/kanjiLayout";
 import type { Particle, Ripple, Point2D, ThemeColors, Landmark } from "../types";
 import type { PoseLandmarks } from "../utils/poseTracker";
 
@@ -76,6 +83,8 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Canvas size in CSS px, for placing the HTML overlays.
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
 
   // Calibration State
   const calibrationProgressRef = useRef<number>(0);
@@ -224,8 +233,8 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   // instantly re-trigger a different button — e.g. quitting a game and having
   // the centered menu button fire immediately. (ms epoch)
   const btnCooldownUntilRef = useRef<number>(0);
-  // Set when "完" fires: "戻" then moves to the center, under the same hand. Each
-  // hand listed here is ignored by the air buttons until it has moved away.
+  // Set when "完" fires. Each hand listed here is ignored by the air buttons
+  // until it has moved away, so a hand held there can't fire the next button.
   const doneHoldRef = useRef<{ x: number; y: number; hands: Set<"l" | "r"> } | null>(null);
 
   // Persistent smoothed joints array (for 33 landmarks)
@@ -359,6 +368,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       if (ctx) {
         ctx.scale(dpr, dpr);
       }
+      setViewport({ width: canvas.width / dpr, height: canvas.height / dpr });
     };
 
     window.addEventListener("resize", handleResize);
@@ -599,31 +609,14 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         }
 
         // Responsive dynamic sizing for Air Buttons (larger on PC due to user distance, scaled for tablet/mobile)
-        let deviceType = "pc";
-        if (width < 768) {
-          deviceType = "mobile";
-        } else if (width <= 1024) {
-          deviceType = "tablet";
-        }
+        const btnRadius = getAirButtonRadius(width, height);
 
-        let btnRadius = height * 0.045;
-        if (deviceType === "mobile") {
-          btnRadius = Math.max(48, height * 0.075);
-        } else if (deviceType === "tablet") {
-          btnRadius = Math.max(62, height * 0.065);
-        } else {
-          // PC
-          btnRadius = Math.max(72, height * 0.06);
-        }
-
-        const collisionRadius = btnRadius * 1.5;
+        const collisionRadius = btnRadius * AIR_BUTTON_HIT_SCALE;
 
         // Horizontal layout for air buttons: derive x positions from the button
         // radius (not a fixed width fraction) so buttons never overlap on narrow
-        // or portrait screens. Center spacing = 2.4 * radius keeps a 0.4r gap
-        // between adjacent circles. Positions are clamped to stay on-screen with
-        // a one-radius margin on each edge.
-        const btnSpacing = btnRadius * 2.4;
+        // or portrait screens. Positions are clamped to stay on-screen with a
+        // one-radius margin on each edge.
         const btnCenterX = width / 2;
         const clampBtnX = (x: number) =>
           Math.max(btnRadius + 8, Math.min(width - btnRadius - 8, x));
@@ -692,13 +685,15 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
             });
           });
         } else {
-          // In-game: Quit (and Done for kanji) flank the screen center on the
-          // shared comfort-reach row.
-          const inGameKanji = gameTypeRef.current === "kanji" && kanjiStateMirrorRef.current === "writing";
+          // In-game: a single centered Quit button. Kanji mode instead places
+          // Quit and Done around its writing box and text (see getKanjiLayout);
+          // Quit keeps that spot while the success message is shown.
+          const kanjiLayout = gameTypeRef.current === "kanji" ? getKanjiLayout(width, height) : null;
+          const rowY = kanjiLayout ? kanjiLayout.clampButtonY(btnY) : btnY;
           buttonsConfig.push({
             id: "quit" as const,
-            x: inGameKanji ? clampBtnX(btnCenterX + btnSpacing * 0.5) : btnCenterX,
-            y: btnY,
+            x: kanjiLayout ? clampBtnX(btnCenterX + kanjiLayout.buttonOffsetX) : btnCenterX,
+            y: rowY,
             kanji: "戻",
             reading: "やめる",
             isActive: false,
@@ -708,17 +703,17 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           });
 
           // In Kanji game: also show Done button on the opposite side of center
-          if (inGameKanji) {
-            const doneX = clampBtnX(btnCenterX - btnSpacing * 0.5);
+          if (kanjiLayout && kanjiStateMirrorRef.current === "writing") {
+            const doneX = clampBtnX(btnCenterX - kanjiLayout.buttonOffsetX);
             buttonsConfig.push({
               id: "done" as const,
               x: doneX,
-              y: btnY,
+              y: rowY,
               kanji: "完",
               reading: "できた！",
               isActive: false,
               action: () => {
-                doneHoldRef.current = { x: doneX, y: btnY, hands: new Set(["l", "r"]) };
+                doneHoldRef.current = { x: doneX, y: rowY, hands: new Set(["l", "r"]) };
                 triggerKanjiSuccessRef.current(width, height, colors, triggerFireworks);
               }
             });
@@ -1464,8 +1459,16 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
 
 
+  const kanjiLayout = calibrated && gameMode && gameType === "kanji"
+    ? getKanjiLayout(viewport.width, viewport.height)
+    : null;
+  const kanjiBelow = kanjiLayout?.overlayBelow ?? false;
+
   return (
-    <div className="app-container" ref={containerRef}>
+    <div
+      className={kanjiLayout?.hideBanner ? "app-container hides-banner" : "app-container"}
+      ref={containerRef}
+    >
       {/* Dynamic Game Title Overlay inside Canvas viewport */}
       {calibrated && gameMode && gameType === "pose" && currentPose && (
         <div style={{
@@ -1550,10 +1553,19 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       )}
 
       {/* AR Kanji Mode instruction and gesture status overlay */}
-      {calibrated && gameMode && gameType === "kanji" && (
+      {kanjiLayout && (
         <div style={{
           position: "absolute",
-          top: 76,
+          top: kanjiBelow ? kanjiLayout.overlayBelowTop : KANJI_OVERLAY_TOP,
+          width: kanjiBelow ? "calc(100% - 16px)" : KANJI_OVERLAY_WIDTH,
+          ...(kanjiBelow && {
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            alignItems: "center",
+            columnGap: 10,
+            rowGap: 2,
+          }),
           left: "50%",
           transform: "translateX(-50%)",
           fontFamily: "var(--font-sans)",
@@ -1567,12 +1579,13 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
             color: kanjiHand === "right" ? "var(--color-right)" : "var(--color-left)",
             letterSpacing: 1.5,
             textTransform: "uppercase",
-            marginBottom: 2
+            marginBottom: 2,
+            display: kanjiBelow ? "none" : undefined
           }}>
             AR KANJI WRITING / 空中漢字かきかた
           </div>
           <div style={{
-            fontSize: 40,
+            fontSize: kanjiBelow ? 26 : 40,
             fontWeight: 800,
             color: "#ffffff",
             textShadow: "0 0 14px rgba(255, 255, 255, 0.3)"
@@ -1586,18 +1599,19 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
             fontSize: 16,
             color: "var(--text-secondary)",
             marginTop: 6,
-            display: "flex",
+            // "contents" lets the three hints wrap alongside the kanji.
+            display: kanjiBelow ? "contents" : "flex",
             flexDirection: "column",
             alignItems: "center",
             gap: 4
           }}>
-            <div style={{ fontSize: 18, fontWeight: 600 }}>
+            <div style={{ fontSize: kanjiBelow ? 14 : 18, fontWeight: 600 }}>
               {kanjiHand === "right" ? "右手" : "左手"}でなぞって描こう！
             </div>
             
             {/* Draw-trigger hint badge */}
             <div style={{
-              marginTop: 6,
+              marginTop: kanjiBelow ? 0 : 6,
               padding: "3px 10px",
               borderRadius: "12px",
               background: "rgba(255, 255, 255, 0.08)",
@@ -1613,7 +1627,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
               <span>✏️ お手本の線の上をなぞると描けるよ</span>
             </div>
             
-            <div style={{ fontSize: 10, color: "rgba(255, 255, 255, 0.3)", marginTop: 4 }}>
+            <div style={{ fontSize: 10, color: "rgba(255, 255, 255, 0.3)", marginTop: kanjiBelow ? 0 : 4 }}>
               両手を近づけて「パン！」とたたくと、かいた線を消せるよ（かきなおし） 👏
             </div>
           </div>

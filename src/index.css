@@ -610,6 +610,11 @@ input:checked + .slider-round:before {
   100% { transform: translate(-50%, 0px); }
 }
 
+/* Set by BodyCanvas when the banner would cover the kanji writing box or text. */
+.hides-banner ~ .calib-instructions {
+  display: none;
+}
+
 .y-pose-indicator {
   margin-top: 6px;
   font-size: 11px;

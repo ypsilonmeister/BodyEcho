@@ -449,7 +449,8 @@ export const useKanjiWritingGame = ({
       ctx.textBaseline = "middle";
       ctx.shadowBlur = 20;
       ctx.shadowColor = "rgba(255, 183, 0, 0.7)";
-      ctx.fillText("たいへんよくできました！💮", cX, cY);
+      // maxWidth keeps the message on-screen on narrow portrait screens.
+      ctx.fillText("たいへんよくできました！💮", cX, cY, width - 24);
       ctx.restore();
     }
 
