@@ -63,6 +63,7 @@ function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const prevDeviceIdRef = useRef<string>("");
+  const prevComplexityRef = useRef<PoseComplexity>(complexity);
 
   // Sync settings with sub-utilities
   useEffect(() => {
@@ -106,9 +107,12 @@ function App() {
     };
   }, []);
 
-  // Hot-reload tracking models when accuracy complexity changes
+  // Hot-reload tracking models when accuracy complexity changes (excluding initial selection)
   useEffect(() => {
     if (isCameraActive) {
+      if (prevComplexityRef.current === complexity) return;
+      prevComplexityRef.current = complexity;
+
       const reloadModel = async () => {
         setIsModelLoading(true);
         try {
@@ -200,6 +204,7 @@ function App() {
     try {
       // 1. Initialize MediaPipe Wasm assets
       await poseTracker.initialize(complexity);
+      prevComplexityRef.current = complexity;
 
       // 2. Request camera permissions
       if (videoRef.current) {

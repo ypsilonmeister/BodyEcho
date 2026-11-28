@@ -26,6 +26,7 @@ export interface ThemeColors {
   rightGlow: string;
   leftGlow: string;
   centerGlow: string;
+  textSecondary: string;
 }
 
 export interface Particle {

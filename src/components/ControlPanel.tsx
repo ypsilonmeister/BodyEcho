@@ -220,6 +220,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               <option value="pose">ポーズ合わせ (Pose Matching)</option>
               <option value="trace">イライラ棒 (Slow Trace)</option>
+              <option value="kanji">AR漢字かきかた (AR Kanji Writing)</option>
               <option value="balloon">風船わり (Balloon Pop)</option>
               <option value="catch">キャッチ＆よけろ (Catch & Dodge)</option>
               <option value="balance">スピードだるまさんがころんだ (Dash & Freeze)</option>
