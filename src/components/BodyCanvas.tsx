@@ -224,6 +224,9 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   // instantly re-trigger a different button — e.g. quitting a game and having
   // the centered menu button fire immediately. (ms epoch)
   const btnCooldownUntilRef = useRef<number>(0);
+  // Set when "完" fires: "戻" then moves to the center, under the same hand. Each
+  // hand listed here is ignored by the air buttons until it has moved away.
+  const doneHoldRef = useRef<{ x: number; y: number; hands: Set<"l" | "r"> } | null>(null);
 
   // Persistent smoothed joints array (for 33 landmarks)
   const smoothedJointsRef = useRef<Array<{ x: number; y: number; z: number; visibility: number } | null>>(
@@ -261,6 +264,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     rightGlow: string;
     leftGlow: string;
     centerGlow: string;
+    textSecondary: string;
   } | null>(null);
 
   const refreshThemeColors = () => {
@@ -272,6 +276,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       rightGlow: style.getPropertyValue("--color-right-glow").trim() || "rgba(0, 240, 255, 0.4)",
       leftGlow: style.getPropertyValue("--color-left-glow").trim() || "rgba(255, 0, 127, 0.4)",
       centerGlow: style.getPropertyValue("--color-center-glow").trim() || "rgba(255, 255, 255, 0.3)",
+      textSecondary: style.getPropertyValue("--text-secondary").trim() || "#9aa0c0",
     };
   };
 
@@ -325,6 +330,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       quit: 0,
       done: 0
     };
+    doneHoldRef.current = null;
     resetPoseGame();
     resetTraceGame();
     clearKanjiCanvas();
@@ -455,9 +461,16 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         ctx.restore();
       }
 
+      // Use cached theme color values (refreshed on theme change) instead of
+      // calling getComputedStyle on every frame
+      if (!colorsRef.current) {
+        refreshThemeColors();
+      }
+      const colors = colorsRef.current!;
+
       // Draw grid background guidelines if not calibrated
       if (!calibratedRef.current) {
-        drawCalibrationOverlay(ctx, width, height);
+        drawCalibrationOverlay(ctx, width, height, colors);
       }
 
       const activeLandmarks = landmarksRef.current;
@@ -502,13 +515,6 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       handleResetCheck(pose);
 
       if (calibratedRef.current) {
-        // Use cached theme color values (refreshed on theme change) instead of
-        // calling getComputedStyle on every frame
-        if (!colorsRef.current) {
-          refreshThemeColors();
-        }
-        const colors = colorsRef.current!;
-
         const jointRadius = height * 0.011;
         const boneWidth = height * 0.005;
 
@@ -652,6 +658,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           const menuButtons = [
             { id: "pose" as const, kanji: "形", reading: "ポーズあそび", type: "pose" as const },
             { id: "trace" as const, kanji: "道", reading: "イライラぼう", type: "trace" as const },
+            { id: "kanji" as const, kanji: "書", reading: "かんじかき", type: "kanji" as const },
             { id: "balloon" as const, kanji: "風", reading: "ふうせんわり", type: "balloon" as const },
             { id: "catch" as const, kanji: "心", reading: "キャッチ", type: "catch" as const },
             { id: "balance" as const, kanji: "止", reading: "だるまさん", type: "balance" as const },
@@ -663,9 +670,10 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           // Arc radius: comfortably outside the head, scaled to the screen.
           const ringR = Math.min(width, height) * 0.3;
           // Spread across the upper arc (above shoulder line) so buttons sit
-          // around the head, left→right. -160°..-20° measured from +x axis.
-          const a0 = (-160 * Math.PI) / 180;
-          const a1 = (-20 * Math.PI) / 180;
+          // around the head, left→right. -174°..-6° measured from +x axis
+          // (28° between neighbors with 7 buttons).
+          const a0 = (-174 * Math.PI) / 180;
+          const a1 = (-6 * Math.PI) / 180;
           menuButtons.forEach((b, i) => {
             const t = n === 1 ? 0.5 : i / (n - 1);
             const ang = a0 + (a1 - a0) * t;
@@ -697,14 +705,16 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
           // In Kanji game: also show Done button on the opposite side of center
           if (inGameKanji) {
+            const doneX = clampBtnX(btnCenterX - btnSpacing * 0.5);
             buttonsConfig.push({
               id: "done" as const,
-              x: clampBtnX(btnCenterX - btnSpacing * 0.5),
+              x: doneX,
               y: btnY,
               kanji: "完",
               reading: "できた！",
               isActive: false,
               action: () => {
+                doneHoldRef.current = { x: doneX, y: btnY, hands: new Set(["l", "r"]) };
                 triggerKanjiSuccessRef.current(width, height, colors, triggerFireworks);
               }
             });
@@ -716,10 +726,27 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         // overlap; without this, one hand could sit inside two buttons and drive
         // both ("複数選択"). Map: button id -> the pointer hovering it.
         const hoveredBy: Record<string, { x: number; y: number }> = {};
-        const pointers = [lPointer, rPointer].filter(
-          (p) => p && p.visibility > 0.65
-        ) as Array<{ x: number; y: number }>;
-        for (const ptr of pointers) {
+        if (!(gameModeRef.current && gameTypeRef.current === "kanji")) {
+          doneHoldRef.current = null;
+        }
+        const doneHold = doneHoldRef.current;
+        const hands = [
+          { side: "l" as const, ptr: lPointer, points: [joints.lIndex, joints.lWrist] },
+          { side: "r" as const, ptr: rPointer, points: [joints.rIndex, joints.rWrist] },
+        ];
+        for (const { side, ptr, points } of hands) {
+          if (!ptr || ptr.visibility <= 0.65) continue;
+          if (doneHold?.hands.has(side)) {
+            // Re-arm only when index AND wrist are outside the old "完" spot and
+            // every shown button, so an index flicker (pointer falls back to
+            // the wrist) doesn't count as letting go.
+            const zones = [doneHold, ...buttonsConfig];
+            const away = points.every((p) => !p || zones.every(
+              (z) => Math.hypot(p.x - z.x, p.y - z.y) >= collisionRadius
+            ));
+            if (!away) continue;
+            doneHold.hands.delete(side);
+          }
           let nearest: { id: string; x: number; y: number } | null = null;
           let nearestDist = collisionRadius;
           for (const btn of buttonsConfig) {
@@ -854,7 +881,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           ctx.fillText(kanji, bx, by - br * 0.12, labelMaxWidth);
 
           ctx.font = `bold ${fSizeJa}px ${CANVAS_FONT}`;
-          ctx.fillStyle = isHovered ? colorActive : (isActive ? "#ffffff" : "var(--text-secondary)");
+          ctx.fillStyle = isHovered ? colorActive : (isActive ? "#ffffff" : colors.textSecondary);
           ctx.fillText(reading, bx, by + br * 0.45, labelMaxWidth);
 
           ctx.restore();
@@ -1094,7 +1121,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
         // Reset Gesture Ring
         if (isResettingRef.current && joints.nose) {
-          drawResetRing(ctx, joints.nose, height);
+          drawResetRing(ctx, joints.nose, height, colors);
         }
       }
 
@@ -1335,7 +1362,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   };
 
   // Outer calibration overlays
-  const drawCalibrationOverlay = (ctx: CanvasRenderingContext2D, width: number, height: number) => {
+  const drawCalibrationOverlay = (ctx: CanvasRenderingContext2D, width: number, height: number, colors: ThemeColors) => {
     const isCalibActive = isCalibratingRef.current;
     
     ctx.save();
@@ -1360,10 +1387,10 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       const startAngle = -0.5 * Math.PI;
       const endAngle = startAngle + (2 * Math.PI * (calibrationProgressRef.current / 100));
       ctx.arc(centerX, centerY, radius, startAngle, endAngle);
-      ctx.strokeStyle = "var(--color-right)";
+      ctx.strokeStyle = colors.right;
       ctx.lineWidth = height * 0.01;
       ctx.shadowBlur = 15;
-      ctx.shadowColor = "var(--color-right-glow)";
+      ctx.shadowColor = colors.rightGlow;
       ctx.stroke();
 
       const countdownSec = Math.ceil(3 - (3 * (calibrationProgressRef.current / 100)));
@@ -1403,7 +1430,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     ctx.restore();
   };
 
-  const drawResetRing = (ctx: CanvasRenderingContext2D, nose: Landmark, height: number) => {
+  const drawResetRing = (ctx: CanvasRenderingContext2D, nose: Landmark, height: number, colors: ThemeColors) => {
     ctx.save();
     ctx.beginPath();
     ctx.arc(nose.x, nose.y, height * 0.05, 0, 2 * Math.PI);
@@ -1415,14 +1442,14 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     const startAngle = -0.5 * Math.PI;
     const endAngle = startAngle + (2 * Math.PI * (resetProgressRef.current / 100));
     ctx.arc(nose.x, nose.y, height * 0.05, startAngle, endAngle);
-    ctx.strokeStyle = "var(--color-left)";
+    ctx.strokeStyle = colors.left;
     ctx.lineWidth = height * 0.006;
     ctx.shadowBlur = 10;
-    ctx.shadowColor = "var(--color-left-glow)";
+    ctx.shadowColor = colors.leftGlow;
     ctx.stroke();
 
     ctx.font = `bold ${height * 0.015}px ${CANVAS_FONT}`;
-    ctx.fillStyle = "var(--color-left)";
+    ctx.fillStyle = colors.left;
     ctx.textAlign = "center";
     ctx.fillText("RESETTING", nose.x, nose.y - height * 0.07);
 

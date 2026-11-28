@@ -466,7 +466,7 @@ export const useSlowTraceGame = ({
       ctx.fillText(`できたスコア: ${currentAcc}%`, width / 2, height * 0.52);
 
       ctx.font = `500 ${height * 0.028}px ${CANVAS_FONT_SANS}`;
-      ctx.fillStyle = "var(--text-secondary)";
+      ctx.fillStyle = colors.textSecondary;
       ctx.fillText("よくがんばったね！", width / 2, height * 0.58);
       ctx.restore();
 
@@ -508,7 +508,7 @@ export const useSlowTraceGame = ({
       ctx.fillText(isInhaling ? "すって〜（すいこむ）" : "はいて〜（はきだす）", width / 2, height * 0.26);
 
       ctx.font = `bold ${height * 0.032}px ${CANVAS_FONT_SANS}`;
-      ctx.fillStyle = "var(--color-right)";
+      ctx.fillStyle = colors.right;
       ctx.fillText("深呼吸をしてリラックスしよう", width / 2, height * 0.31);
 
       // Tell the child which course comes next (play continues hands-free).
@@ -524,7 +524,7 @@ export const useSlowTraceGame = ({
 
       const remSec = Math.ceil(10 - (elapsed / 1000));
       ctx.font = `bold ${height * 0.03}px ${CANVAS_FONT_MONO}`;
-      ctx.fillStyle = "var(--text-secondary)";
+      ctx.fillStyle = colors.textSecondary;
       ctx.fillText(`インターバル: ${remSec}s`, width / 2, height * 0.68);
       ctx.restore();
 

@@ -160,7 +160,7 @@ export const useBalloonPopGame = ({
       ctx.fillText(`${scoreRef.current}こ われたよ！`, width / 2, height * 0.52);
 
       ctx.font = `500 ${height * 0.03}px ${CANVAS_FONT_SANS}`;
-      ctx.fillStyle = "var(--text-secondary)";
+      ctx.fillStyle = colors.textSecondary;
       ctx.fillText("よくがんばったね！", width / 2, height * 0.58);
       ctx.restore();
       return;

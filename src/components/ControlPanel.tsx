@@ -116,8 +116,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         className={`settings-trigger ${isOpen ? "panel-open" : ""}`}
         onClick={() => setIsOpen(!isOpen)}
         style={{
-          opacity: (isVisible || isOpen) && !gameMode ? undefined : 0,
-          pointerEvents: (isVisible || isOpen) && !gameMode ? "auto" : "none",
+          opacity: isVisible || isOpen ? undefined : 0,
+          pointerEvents: isVisible || isOpen ? "auto" : "none",
         }}
         title="Settings"
       >
@@ -220,6 +220,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             >
               <option value="pose">ポーズ合わせ (Pose Matching)</option>
               <option value="trace">イライラ棒 (Slow Trace)</option>
+              <option value="kanji">AR漢字かきかた (AR Kanji Writing)</option>
               <option value="balloon">風船わり (Balloon Pop)</option>
               <option value="catch">キャッチ＆よけろ (Catch & Dodge)</option>
               <option value="balance">スピードだるまさんがころんだ (Dash & Freeze)</option>

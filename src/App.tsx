@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { 
   Camera, 
   AlertCircle, 
@@ -63,9 +63,12 @@ function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const idleTimerRef = useRef<number | null>(null);
   const prevDeviceIdRef = useRef<string>("");
+  const prevComplexityRef = useRef<PoseComplexity>(complexity);
 
   // Sync settings with sub-utilities
-  useEffect(() => {
+  // Layout effect: the body class must be applied before BodyCanvas's effect
+  // reads the theme CSS variables (child effects run before parent effects).
+  useLayoutEffect(() => {
     document.body.className = `theme-${theme}`;
   }, [theme]);
 
@@ -106,9 +109,12 @@ function App() {
     };
   }, []);
 
-  // Hot-reload tracking models when accuracy complexity changes
+  // Hot-reload tracking models when accuracy complexity changes (excluding initial selection)
   useEffect(() => {
     if (isCameraActive) {
+      if (prevComplexityRef.current === complexity) return;
+      prevComplexityRef.current = complexity;
+
       const reloadModel = async () => {
         setIsModelLoading(true);
         try {
@@ -200,6 +206,7 @@ function App() {
     try {
       // 1. Initialize MediaPipe Wasm assets
       await poseTracker.initialize(complexity);
+      prevComplexityRef.current = complexity;
 
       // 2. Request camera permissions
       if (videoRef.current) {
