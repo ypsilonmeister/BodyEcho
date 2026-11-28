@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { audioSynth } from "../../utils/audioSynth";
 import { calculateAngle } from "../../utils/canvasDraw";
 
@@ -365,18 +365,25 @@ interface UsePoseMatchingGameProps {
 }
 
 export const usePoseMatchingGame = ({ autoCalibMode }: UsePoseMatchingGameProps) => {
-  const [activePoseIndex, setActivePoseIndex] = useState<number>(0);
+  const [poseIndex, setActivePoseIndex] = useState<number>(0);
   const matchProgressRef = useRef<number>(0); // 0 to 100
   const isMatchingRef = useRef<boolean>(false);
   const matchStartRef = useRef<number>(0);
 
-  const getActivePoses = () => {
-    if (autoCalibMode === "upper") {
-      // Exclude poses that require lower-body/ankle tracking
-      return gamePoses.filter(pose => pose.name !== "FLAMINGO" && pose.name !== "SQUAT" && pose.name !== "STAR POSE");
-    }
-    return gamePoses;
-  };
+  // Upper-body tracking excludes poses that require ankles or knees.
+  const activePoses = autoCalibMode === "upper"
+    ? gamePoses.filter(pose => pose.name !== "FLAMINGO" && pose.name !== "SQUAT" && pose.name !== "STAR POSE")
+    : gamePoses;
+  const activePoseIndex = Math.min(poseIndex, activePoses.length - 1);
+  if (poseIndex !== activePoseIndex) {
+    setActivePoseIndex(activePoseIndex);
+  }
+  const currentPose = activePoses[activePoseIndex];
+
+  useEffect(() => {
+    matchProgressRef.current = 0;
+    isMatchingRef.current = false;
+  }, [autoCalibMode]);
 
   const reset = () => {
     setActivePoseIndex(0);
@@ -393,10 +400,6 @@ export const usePoseMatchingGame = ({ autoCalibMode }: UsePoseMatchingGameProps)
     jointRadius: number,
     triggerFireworks: (centerX: number, centerY: number, colors: any) => void
   ) => {
-    const activePoses = getActivePoses();
-    const currentPose = activePoses[activePoseIndex];
-    if (!currentPose) return;
-
     // Draw target dotted silhouette
     ctx.save();
     ctx.setLineDash([6, 6]);
@@ -463,9 +466,6 @@ export const usePoseMatchingGame = ({ autoCalibMode }: UsePoseMatchingGameProps)
       ctx.restore();
     }
   };
-
-  const activePoses = getActivePoses();
-  const currentPose = activePoses[activePoseIndex];
 
   return {
     activePoseIndex,
