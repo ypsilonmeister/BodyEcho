@@ -44,7 +44,7 @@ The app is a single-page React app with **one continuous canvas render loop** th
 - [vite.config.ts](vite.config.ts) (`prepareMediaPipeAssets`) copies the Wasm directory of the installed `@mediapipe/tasks-vision` package to `public/mediapipe/<version>/wasm/` and downloads the **lite** model to `public/mediapipe/pose_landmarker_lite.task`, verifying it against `liteModelSha256`. The directory is git-ignored. It is skipped in test mode and for `vite preview`.
 - The same config injects `__MEDIAPIPE_VERSION__`, `__MEDIAPIPE_WASM_CDN__` and `__MEDIAPIPE_LITE_MODEL_CDN__`.
 - `PoseTracker.initialize` tries **same-origin first**: local Wasm plus the local lite model, or, for `full`/`heavy`, local Wasm plus the model from Google Storage (`MODEL_PATHS`). If that fails it retries with the Wasm from jsdelivr and the model from Google Storage.
-- `createLandmarker` tries the **GPU delegate, then CPU**, for each source. Effective order: local GPU → local CPU → CDN GPU → CDN CPU. If all fail, a Japanese error is thrown and the splash screen offers a retry.
+- For each source, `createLandmarker` first awaits `FilesetResolver.forVisionTasks`; once that resolves it tries the **GPU delegate, then CPU**. Effective order: local GPU → local CPU → CDN GPU → CDN CPU. If `forVisionTasks` itself rejects, neither delegate is tried for that source. In tasks-vision 0.10.35 it only builds the Wasm file URLs, so Wasm/model load failures surface in `createFromOptions` and both delegates are tried before moving on. If all fail, a Japanese error is thrown and the splash screen offers a retry.
 - Version bumps: the Wasm path and CDN URL follow the installed package version automatically. A lite model change needs `liteModelCdn` and `liteModelSha256` in `vite.config.ts`; `full`/`heavy` URLs are in `poseTracker.ts`.
 
 ### PWA
@@ -74,13 +74,13 @@ Game logic lives in [src/components/games/](src/components/games/) as custom hoo
 | --- | --- | --- |
 | `pose` | `usePoseMatchingGame` | Hold a target pose (`gamePoses`, 6 poses) for 1.2 s. Upper-body calibration mode excludes `STAR POSE`, `FLAMINGO`, `SQUAT`. Uses `calculateAngle` from `utils/canvasDraw`. |
 | `trace` | `useSlowTraceGame` | "イライラ棒": keep a wrist on a moving light along a path (`getTracePathPoint`). The course anchor (shoulders) is frozen when the countdown starts. 45 s rounds, then a breathing interval, then the next shape. |
-| `kanji` | `useKanjiWritingGame` | Air-write a kanji from `kanjiList`. Ink is drawn only while the tracking point is on the お手本 mask; clapping clears; the 完 air-button completes. No fist/point/open gesture trigger. |
+| `kanji` | `useKanjiWritingGame` | Air-write a kanji from `kanjiList`. Only tracking points on the お手本 mask become ink points; clapping clears; the 完 air-button completes. No fist/point/open gesture trigger. |
 | `balloon` | `useBalloonPopGame` | Pop balloons with hands, head, knees or ankles. 45 s. |
 | `catch` | `useCatchDodgeGame` | Catch hearts (+1) with the body, keep the head away from spikes (−1). 45 s. |
 | `balance` | `useBalanceGame` | "だるまさんがころんだ": alternate dash (3.5 s) and freeze (2.5 s) phases, scored from an approximate center of mass (shoulders 0.4, hips 0.6). 50 s. |
 | `command` | `useCommandGame` | Follow jump / squat / left / right / turn commands (`isCommandMet`); squat, left and right need a 0.7 s hold. 60 s. |
 
-Kanji specifics: `getKanjiBox` (center `height * 0.58`, side `height * 0.4`), `KANJI_GUIDE_FONT` and `KANJI_GUIDE_SLACK` are shared between the visible guide (BodyCanvas) and the offscreen hit mask (hook) so that what is shown matches what can be drawn on. Change them together. See the [kanji spec](<docs/AR漢字アプリ（BodyEcho拡張）コンセプト仕様書.md>).
+Kanji specifics: `getKanjiBox` (center `height * 0.58`, side `height * 0.4`), `KANJI_GUIDE_FONT` and `KANJI_GUIDE_SLACK` are shared between the visible guide (BodyCanvas) and the offscreen hit mask (hook) so both use the same glyph geometry. Change them together. The mask only gates which tracking points are accepted: segments joining accepted points are neither tested nor clipped, so ink can extend outside the guide (code comments claiming otherwise overstate this). See the [kanji spec](<docs/AR漢字アプリ（BodyEcho拡張）コンセプト仕様書.md>).
 
 Spec documents in [docs/](docs/) exist only for the base mirror, `trace` and `kanji`. There is **no spec document for `pose`, `balloon`, `catch`, `balance` or `command`**. The mirror and trace specs are early design documents and differ from the implementation in places; the code is authoritative.
 
