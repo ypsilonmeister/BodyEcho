@@ -139,7 +139,7 @@ PoseLandmarker.createFromOptions = (fileset, options) => {
 };
 ```
 
-`START DIGITAL MIRROR` を押し、コンソールに `MediaPipe GPU initialization failed. Trying CPU.` が表示された後、カメラと姿勢トラッキングが起動することを確認します。ページの再読み込みで通常の動作に戻ります。
+`デジタルミラーをはじめる` を押し、コンソールに `MediaPipe GPU initialization failed. Trying CPU.` が表示された後、カメラと姿勢トラッキングが起動することを確認します。ページの再読み込みで通常の動作に戻ります。
 
 ---
 

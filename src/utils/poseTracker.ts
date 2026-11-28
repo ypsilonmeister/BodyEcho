@@ -4,6 +4,9 @@ import type { PoseLandmarkerResult } from "@mediapipe/tasks-vision";
 export type PoseComplexity = "lite" | "full" | "heavy";
 export type PoseLandmarks = PoseLandmarkerResult["landmarks"];
 
+/** Setup failure whose message is Japanese UI copy, safe to show on screen. */
+export class PoseSetupError extends Error {}
+
 export interface PoseTrackerOptions {
   complexity: PoseComplexity;
   minPoseDetectionConfidence: number;
@@ -86,7 +89,7 @@ export class PoseTracker {
       console.log(`MediaPipe PoseLandmarker loaded successfully with model: ${complexity}`);
     } catch (error) {
       console.error("Failed to initialize MediaPipe PoseLandmarker:", error);
-      throw new Error("姿勢トラッキングを起動できませんでした。通信環境を確認して、もう一度お試しください。", { cause: error });
+      throw new PoseSetupError("姿勢トラッキングを起動できませんでした。通信環境を確認して、もう一度お試しください。", { cause: error });
     } finally {
       this.isInitializing = false;
     }
