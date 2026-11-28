@@ -10,7 +10,7 @@ export interface Pose {
   drawSilhouette: (ctx: CanvasRenderingContext2D, width: number, height: number, color: string) => void;
 }
 
-const gamePoses: Pose[] = [
+export const gamePoses: Pose[] = [
   {
     name: "T-POSE",
     japaneseName: "Tのポーズ",
