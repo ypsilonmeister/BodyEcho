@@ -11,15 +11,37 @@ export interface PoseTrackerOptions {
   minTrackingConfidence: number;
 }
 
-// MediaPipe Model paths
+declare const __MEDIAPIPE_VERSION__: string;
+declare const __MEDIAPIPE_WASM_CDN__: string;
+declare const __MEDIAPIPE_LITE_MODEL_CDN__: string;
+
+const LOCAL_ASSETS = `${import.meta.env.BASE_URL}mediapipe`;
+
+// MediaPipe CDN model paths
 const MODEL_PATHS: Record<PoseComplexity, string> = {
-  lite: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+  lite: __MEDIAPIPE_LITE_MODEL_CDN__,
   full: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
   heavy: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task",
 };
 
-// Keep the CDN Wasm version aligned with package.json/package-lock.json.
-const WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
+async function createLandmarker(wasmPath: string, modelAssetPath: string): Promise<PoseLandmarker> {
+  const vision = await FilesetResolver.forVisionTasks(wasmPath);
+  const create = (delegate: "GPU" | "CPU") => PoseLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath, delegate },
+    runningMode: "VIDEO",
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  });
+
+  try {
+    return await create("GPU");
+  } catch (error) {
+    console.warn("MediaPipe GPU initialization failed. Trying CPU.", error);
+    return await create("CPU");
+  }
+}
 
 export class PoseTracker {
   private poseLandmarker: PoseLandmarker | null = null;
@@ -47,24 +69,24 @@ export class PoseTracker {
         this.poseLandmarker = null;
       }
 
-      const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-      
-      this.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath: MODEL_PATHS[complexity],
-          delegate: "GPU",
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.5,
-        minPosePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
+      const localModelPath = complexity === "lite"
+        ? `${LOCAL_ASSETS}/pose_landmarker_lite.task`
+        : MODEL_PATHS[complexity];
+
+      try {
+        this.poseLandmarker = await createLandmarker(
+          `${LOCAL_ASSETS}/${__MEDIAPIPE_VERSION__}/wasm`,
+          localModelPath
+        );
+      } catch (error) {
+        console.warn("Local MediaPipe initialization failed. Trying CDN assets.", error);
+        this.poseLandmarker = await createLandmarker(__MEDIAPIPE_WASM_CDN__, MODEL_PATHS[complexity]);
+      }
 
       console.log(`MediaPipe PoseLandmarker loaded successfully with model: ${complexity}`);
     } catch (error) {
       console.error("Failed to initialize MediaPipe PoseLandmarker:", error);
-      throw error;
+      throw new Error("姿勢トラッキングを起動できませんでした。通信環境を確認して、もう一度お試しください。", { cause: error });
     } finally {
       this.isInitializing = false;
     }
