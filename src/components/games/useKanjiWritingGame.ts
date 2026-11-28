@@ -111,7 +111,7 @@ export const useKanjiWritingGame = ({
 
   // Offscreen stroke mask: the お手本 glyph painted thick (with のりしろ slack)
   // onto a 1:1 canvas, so we can pixel-test whether the hand is on a stroke.
-  // Rebuilt only when the char or box size changes.
+  // Rebuilt only when the char or canvas dimensions change.
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const maskKeyRef = useRef<string>("");
@@ -175,7 +175,7 @@ export const useKanjiWritingGame = ({
   // child whose hand is a little off the line still counts as "on the stroke".
   const ensureMask = (char: string, width: number, height: number) => {
     const { cX, cY, boxSize } = getKanjiBox(width, height);
-    const key = `${char}|${Math.round(boxSize)}`;
+    const key = `${char}|${width}|${height}`;
     if (maskKeyRef.current === key && maskCanvasRef.current) return;
 
     let canvas = maskCanvasRef.current;

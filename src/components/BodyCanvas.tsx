@@ -149,25 +149,25 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     setKanjiChar
   });
 
-  const { updateAndDrawBalloonGame } = useBalloonPopGame({
+  const { reset: resetBalloonGame, updateAndDrawBalloonGame } = useBalloonPopGame({
     calibrated,
     gameMode,
     gameType,
   });
 
-  const { updateAndDrawCatchGame } = useCatchDodgeGame({
+  const { reset: resetCatchGame, updateAndDrawCatchGame } = useCatchDodgeGame({
     calibrated,
     gameMode,
     gameType,
   });
 
-  const { updateAndDrawBalanceGame } = useBalanceGame({
+  const { reset: resetBalanceGame, updateAndDrawBalanceGame } = useBalanceGame({
     calibrated,
     gameMode,
     gameType,
   });
 
-  const { updateAndDrawCommandGame } = useCommandGame({
+  const { reset: resetCommandGame, updateAndDrawCommandGame } = useCommandGame({
     calibrated,
     gameMode,
     gameType,
@@ -334,6 +334,10 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     resetPoseGame();
     resetTraceGame();
     clearKanjiCanvas();
+    resetBalloonGame();
+    resetCatchGame();
+    resetBalanceGame();
+    resetCommandGame();
   };
 
   // Canvas scaling and resizing
@@ -1132,6 +1136,8 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
     return () => {
       cancelAnimationFrame(animationFrameId);
+      cancelCalibration();
+      cancelReset();
     };
   }, []);
 
