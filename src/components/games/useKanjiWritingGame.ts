@@ -18,27 +18,33 @@ export type { Point2D };
 export const KANJI_GUIDE_FONT = "Outfit, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif";
 export const KANJI_GUIDE_SLACK = 0.07;
 
-/**
- * The on-canvas writing box (the お手本 grid). Shared between the guide
- * rendering in BodyCanvas and the "area" draw-trigger here so the visible
- * frame and the hit-test can never drift apart. Mirrors the geometry that
- * BodyCanvas uses for the kanji guide: centered horizontally, pushed below
- * the air-button zone, square of side height*0.4.
- */
-export const getKanjiBox = (width: number, height: number) => {
+// お手本 glyph font size as a fraction of the writing box.
+export const KANJI_GUIDE_SCALE = 0.85;
+
+/** A horizontally centered square writing box. */
+export const toKanjiBox = (width: number, top: number, boxSize: number) => {
   const cX = width / 2;
-  const cY = height * 0.58;
-  const boxSize = height * 0.4;
   return {
     cX,
-    cY,
+    cY: top + boxSize / 2,
     boxSize,
     left: cX - boxSize / 2,
     right: cX + boxSize / 2,
-    top: cY - boxSize / 2,
-    bottom: cY + boxSize / 2,
+    top,
+    bottom: top + boxSize,
   };
 };
+
+export type KanjiBox = ReturnType<typeof toKanjiBox>;
+
+/**
+ * The default on-canvas writing box (the お手本 grid): centered horizontally,
+ * pushed below the air-button zone, square of side height*0.4. getKanjiLayout
+ * adjusts it on short screens; its result is what BodyCanvas draws and what the
+ * draw-trigger here hit-tests, so the two can never drift apart.
+ */
+export const getKanjiBox = (width: number, height: number) =>
+  toKanjiBox(width, height * 0.38, height * 0.4);
 
 export const KANJI_CATEGORIES: Record<string, string> = {
   nature: "しぜん (Nature)",
@@ -111,7 +117,7 @@ export const useKanjiWritingGame = ({
 
   // Offscreen stroke mask: the お手本 glyph painted thick (with のりしろ slack)
   // onto a 1:1 canvas, so we can pixel-test whether the hand is on a stroke.
-  // Rebuilt only when the char or canvas dimensions change.
+  // Rebuilt only when the char, canvas dimensions or writing box change.
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const maskKeyRef = useRef<string>("");
@@ -173,9 +179,9 @@ export const useKanjiWritingGame = ({
   // Build (or reuse) the offscreen stroke mask for the current お手本 glyph.
   // The glyph is filled, then stroked thick on top to add のりしろ slack so a
   // child whose hand is a little off the line still counts as "on the stroke".
-  const ensureMask = (char: string, width: number, height: number) => {
-    const { cX, cY, boxSize } = getKanjiBox(width, height);
-    const key = `${char}|${width}|${height}`;
+  const ensureMask = (char: string, width: number, height: number, box: KanjiBox) => {
+    const { cX, cY, boxSize } = box;
+    const key = `${char}|${width}|${height}|${cY}|${boxSize}`;
     if (maskKeyRef.current === key && maskCanvasRef.current) return;
 
     let canvas = maskCanvasRef.current;
@@ -202,7 +208,7 @@ export const useKanjiWritingGame = ({
     mctx.lineCap = "round";
     mctx.textAlign = "center";
     mctx.textBaseline = "middle";
-    mctx.font = `bold ${height * 0.34}px ${KANJI_GUIDE_FONT}`;
+    mctx.font = `bold ${boxSize * KANJI_GUIDE_SCALE}px ${KANJI_GUIDE_FONT}`;
     mctx.strokeText(char, cX, cY);
     mctx.fillText(char, cX, cY);
 
@@ -227,7 +233,8 @@ export const useKanjiWritingGame = ({
     height: number,
     colors: any,
     particlesRef: React.MutableRefObject<any[]>,
-    triggerFireworks: (centerX: number, centerY: number, colors: any) => void
+    triggerFireworks: (centerX: number, centerY: number, colors: any) => void,
+    { box, successY }: { box: KanjiBox; successY: number }
   ) => {
     const isKanjiActive = calibrated && gameMode && gameType === "kanji";
     if (!isKanjiActive) return;
@@ -268,7 +275,7 @@ export const useKanjiWritingGame = ({
     // the pen naturally lifts between separate 画 when the hand leaves a stroke.
     let shouldDraw = false;
     if (trackingPt && trackingPt.visibility > 0.4 && kanjiStateRef.current === "writing") {
-      ensureMask(kanjiCharRef.current, width, height);
+      ensureMask(kanjiCharRef.current, width, height, box);
       shouldDraw = isOnStroke(trackingPt.x, trackingPt.y);
     }
 
@@ -282,7 +289,7 @@ export const useKanjiWritingGame = ({
         // tracking glitch): commit the current stroke and start a fresh one
         // instead of drawing a long connector that makes the kanji look like
         // 一筆書き. Threshold scales with the writing box.
-        const jumpLimit = getKanjiBox(width, height).boxSize * 0.22;
+        const jumpLimit = box.boxSize * 0.22;
         if (jump > jumpLimit) {
           if (currentStrokeRef.current.length > 1) {
             strokesRef.current.push([...currentStrokeRef.current]);
@@ -426,11 +433,9 @@ export const useKanjiWritingGame = ({
     // 3.5 Spawn particles and render success message if in success state
     if (kanjiStateRef.current === "success") {
       if (Math.random() < 0.25) {
-        const cX = width / 2;
-        const cY = height * 0.58;
         particlesRef.current.push({
-          x: cX + (Math.random() - 0.5) * height * 0.45,
-          y: cY + (Math.random() - 0.5) * height * 0.45,
+          x: box.cX + (Math.random() - 0.5) * height * 0.45,
+          y: box.cY + (Math.random() - 0.5) * height * 0.45,
           vx: (Math.random() - 0.5) * 2.2,
           vy: -Math.random() * 1.8 - 0.8, // drift upwards
           color: "#ffb700",
@@ -441,15 +446,14 @@ export const useKanjiWritingGame = ({
       }
 
       ctx.save();
-      const cX = width / 2;
-      const cY = height * 0.58;
       ctx.font = `bold ${height * 0.048}px Outfit, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif`;
       ctx.fillStyle = "#ffb700";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.shadowBlur = 20;
       ctx.shadowColor = "rgba(255, 183, 0, 0.7)";
-      ctx.fillText("たいへんよくできました！💮", cX, cY);
+      // maxWidth keeps the message on-screen on narrow portrait screens.
+      ctx.fillText("たいへんよくできました！💮", box.cX, successY, width - 24);
       ctx.restore();
     }
 
