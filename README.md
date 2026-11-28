@@ -45,6 +45,27 @@ npm run dev
 npm run build
 ```
 
+初回の開発サーバー起動・ビルド時に、lite モデルを取得してハッシュを検証します。WASM はインストール済みの MediaPipe パッケージからコピーされます。本番ビルドでは、これらのファイルが `dist/mediapipe/` に含まれます。
+
+### CPU フォールバックを確認する
+
+`npm run dev` でページを開き、カメラを開始する前に開発者ツールのコンソールで次を実行します。
+
+```js
+const url = performance.getEntriesByType("resource")
+  .find(({ name }) => name.includes("mediapipe_tasks-vision.js")).name;
+const { PoseLandmarker } = await import(url);
+const create = PoseLandmarker.createFromOptions.bind(PoseLandmarker);
+PoseLandmarker.createFromOptions = (fileset, options) => {
+  if (options.baseOptions?.delegate === "GPU") {
+    return Promise.reject(new Error("Injected GPU initialization failure"));
+  }
+  return create(fileset, options);
+};
+```
+
+`START DIGITAL MIRROR` を押し、コンソールに `MediaPipe GPU initialization failed. Trying CPU.` が表示された後、カメラと姿勢トラッキングが起動することを確認します。ページの再読み込みで通常の動作に戻ります。
+
 ---
 
 ## 🌐 GitHub Pages へのデプロイ手順 (GitHub Pages Deployment)

@@ -1,9 +1,46 @@
+import { createHash } from 'node:crypto'
+import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const require = createRequire(import.meta.url)
+const visionDir = dirname(require.resolve('@mediapipe/tasks-vision'))
+const { version: visionVersion } = require(join(visionDir, 'package.json'))
+const wasmCdn = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${visionVersion}/wasm`
+const liteModelName = 'pose_landmarker_lite.task'
+const liteModelCdn = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/${liteModelName}`
+const liteModelSha256 = '59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a'
+const assetDir = 'public/mediapipe'
+
+const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
+
+async function prepareMediaPipeAssets() {
+  await mkdir(assetDir, { recursive: true })
+  await cp(join(visionDir, 'wasm'), join(assetDir, visionVersion, 'wasm'), { recursive: true })
+
+  const modelPath = join(assetDir, liteModelName)
+  const cached = await readFile(modelPath).catch(() => undefined)
+  if (cached && sha256(cached) === liteModelSha256) return
+
+  const response = await fetch(liteModelCdn, { signal: AbortSignal.timeout(60_000) })
+  if (!response.ok) throw new Error(`MediaPipe lite model download failed: HTTP ${response.status}`)
+  const model = new Uint8Array(await response.arrayBuffer())
+  if (sha256(model) !== liteModelSha256) throw new Error('MediaPipe lite model checksum mismatch')
+  const temporaryModel = `${modelPath}.${process.pid}.tmp`
+  await writeFile(temporaryModel, model)
+  await rename(temporaryModel, modelPath)
+}
+
 // https://vite.dev/config/
-export default defineConfig({
+const config = defineConfig({
+  define: {
+    __MEDIAPIPE_VERSION__: JSON.stringify(visionVersion),
+    __MEDIAPIPE_WASM_CDN__: JSON.stringify(wasmCdn),
+    __MEDIAPIPE_LITE_MODEL_CDN__: JSON.stringify(liteModelCdn),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -40,7 +77,26 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globIgnores: ['**/node_modules/**/*', 'mediapipe/**'],
         runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\//i,
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'google-fonts-stylesheets',
+              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\//i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-webfonts',
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/.*/i,
             handler: 'CacheFirst',
@@ -74,4 +130,9 @@ export default defineConfig({
     })
   ],
   base: '/BodyEcho/',
+})
+
+export default defineConfig(async ({ isPreview }) => {
+  if (!isPreview) await prepareMediaPipeAssets()
+  return config
 })

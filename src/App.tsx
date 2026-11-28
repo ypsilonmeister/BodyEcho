@@ -136,7 +136,11 @@ function App() {
           }
         } catch (err) {
           console.error(err);
-          setModelError("Failed to change model complexity.");
+          poseTracker.stopCamera();
+          setLandmarks(null);
+          setCalibrated(false);
+          setIsCameraActive(false);
+          setModelError(getErrorMessage(err, "姿勢トラッキングの設定を変更できませんでした。"));
         } finally {
           setIsModelLoading(false);
         }
@@ -308,6 +312,12 @@ function App() {
               不要なノイズを排除したAR骨格デジタルミラー。
             </p>
 
+            <div role="alert">
+              {!isModelLoading && modelError && (
+                <p id="tracker-setup-error" style={{ color: "#ffb700" }}>{modelError}</p>
+              )}
+            </div>
+
             {isModelLoading ? (
               <div>
                 <div className="spinner" />
@@ -333,14 +343,13 @@ function App() {
             ) : modelError ? (
               <div style={{ color: "#ffb700", marginBottom: 24 }}>
                 <AlertCircle size={32} style={{ margin: "0 auto 12px auto" }} />
-                <h3 style={{ margin: "0 0 6px 0" }}>Setup Error</h3>
-                <p style={{ fontSize: 13, margin: 0 }}>{modelError}</p>
                 <button 
                   onClick={handleStartApp}
                   className="btn-primary" 
+                  aria-describedby="tracker-setup-error"
                   style={{ marginTop: 20 }}
                 >
-                  <RefreshCw size={18} /> Retry Launch
+                  <RefreshCw size={18} /> 再試行
                 </button>
               </div>
             ) : (
