@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**Body Image Mirror (ボディイメージ・ミラー)** — an AR skeleton-tracking "digital mirror" for children who have difficulty with proprioception (body awareness) and force/pressure regulation. The camera feed is deliberately *not* drawn; only the abstracted skeleton (joints + bones) is rendered on a black background to reduce visual processing load. UI copy is primarily Japanese (target users are Japanese children/therapists); keep new user-facing strings in Japanese to match.
+**Body Image Mirror (ボディイメージ・ミラー)** — an AR skeleton-tracking "digital mirror" for children who have difficulty with proprioception (body awareness) and force/pressure regulation. The abstracted skeleton (joints + bones) is rendered on a black background to reduce visual processing load, with seven hands-free game modes on top. By default the camera feed is drawn faintly **only until calibration completes** (see `cameraBackground`). UI copy is primarily Japanese (target users are Japanese children/therapists); keep new user-facing strings in Japanese to match.
 
-The README describes the design intent in detail; read it for UX rationale (auto-calibration, banzai gesture reset, neon themes, trails, etc.).
+The README describes the design intent and user-facing behavior; read it for UX rationale.
 
 ## Commands
 
@@ -15,49 +15,92 @@ npm install          # install deps
 npm run dev          # Vite dev server
 npm run build        # tsc -b (typecheck) then vite build
 npm run lint         # eslint .
+npm test             # vitest run
 npm run preview      # preview production build
+
+npx vitest run src/utils/canvasDraw.test.ts   # single test file
+npx vitest run -t "T-POSE"                    # tests matching a name
 ```
 
-There is **no test framework** configured. There is **no single-test command**. `npm run build` is the de-facto correctness gate (it runs `tsc -b` first).
+`npm run dev` and `npm run build` first prepare `public/mediapipe/` (see "MediaPipe assets"). The lite model is downloaded from Google Storage when no copy with the expected hash is there, so that step needs network access.
 
-Deployment is automatic via `.github/workflows/deploy.yml` on push to `main`/`master` → GitHub Pages. Vite `base` is `/BodyEcho/`, so the app is served from a subpath — keep this in mind for any absolute asset URLs.
+- CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests (Node 22): `npm ci` → `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build`.
+- Deploy: [.github/workflows/deploy.yml](.github/workflows/deploy.yml) runs on push to `main`/`master` (or manually) → lint, build, GitHub Pages. It does not run tests.
+- Vite `base` is `/BodyEcho/`, so the app is served from a subpath — keep this in mind for any absolute asset URLs (use `import.meta.env.BASE_URL`).
 
 ## Architecture
 
 The app is a single-page React app with **one continuous canvas render loop** that does almost all the real work. State flows one direction: pose tracking → React state → refs → render loop.
 
 ### Data flow / lifecycle
-1. [src/App.tsx](src/App.tsx) owns all configuration state (theme, game mode/type, trails, complexity, camera device, kanji settings, volume…) and the lifecycle (`handleStartApp` requests camera, initializes MediaPipe, starts the tracking loop).
-2. [src/utils/poseTracker.ts](src/utils/poseTracker.ts) — singleton (`poseTracker`) wrapping MediaPipe `PoseLandmarker` from `@mediapipe/tasks-vision`. Wasm + `.task` models are loaded from CDN (jsdelivr / googleapis), **not** bundled. Its tracking loop calls back into App with raw landmarks (33-point pose). Model complexity (`lite`/`full`/`heavy`) and camera device are hot-swappable — App reinitializes the tracker in `useEffect`s when those change.
-3. [src/components/BodyCanvas.tsx](src/components/BodyCanvas.tsx) — receives `landmarks` as a prop and renders everything (skeleton, trails, particles, ripples, calibration overlay, AR air-buttons, game overlays). **This is the largest and most important file.**
-4. [src/components/ControlPanel.tsx](src/components/ControlPanel.tsx) — the settings side drawer; pure controlled inputs wired to App state.
+1. [src/App.tsx](src/App.tsx) owns the configuration state (theme, game mode/type, trails, calibration mode, camera background, complexity, camera device, trace and kanji settings, volume…) and the lifecycle (`handleStartApp` initializes MediaPipe, then requests the camera, then starts the tracking loop). Settings are not persisted across reloads.
+2. [src/utils/poseTracker.ts](src/utils/poseTracker.ts) — singleton (`poseTracker`) wrapping MediaPipe `PoseLandmarker` from `@mediapipe/tasks-vision` (`VIDEO` mode, one pose, 33 landmarks). Its tracking loop throttles inference from the measured detection time (interval clamped to 33–120 ms) and calls back into App with the results. Model complexity (`lite`/`full`/`heavy`) and camera device are hot-swappable — App reinitializes the tracker / switches the stream in `useEffect`s when those change.
+3. [src/components/BodyCanvas.tsx](src/components/BodyCanvas.tsx) — receives `landmarks` as a prop and renders everything (camera background, skeleton, trails, particles, ripples, calibration overlay, AR air-buttons, kanji guide, game overlays). **This is the largest and most important file.**
+4. [src/components/ControlPanel.tsx](src/components/ControlPanel.tsx) — the settings side drawer; controlled inputs wired to App state.
 5. [src/utils/audioSynth.ts](src/utils/audioSynth.ts) — singleton (`audioSynth`) generating all SFX live via Web Audio API (no audio assets). Lazily inits AudioContext to satisfy browser autoplay policy.
+6. [src/utils/canvasDraw.ts](src/utils/canvasDraw.ts) — pure helpers (`calculateAngle`, `drawBone`, `drawJoint`, `updateAndDrawParticles`, `updateAndDrawRipples`) and the canvas font stacks `CANVAS_FONT_SANS` / `CANVAS_FONT_MONO`. [src/types.ts](src/types.ts) holds the shared types.
+
+### MediaPipe assets
+- [vite.config.ts](vite.config.ts) (`prepareMediaPipeAssets`) copies the Wasm directory of the installed `@mediapipe/tasks-vision` package to `public/mediapipe/<version>/wasm/` and downloads the **lite** model to `public/mediapipe/pose_landmarker_lite.task`, verifying it against `liteModelSha256`. The directory is git-ignored. It is skipped in test mode and for `vite preview`.
+- The same config injects `__MEDIAPIPE_VERSION__`, `__MEDIAPIPE_WASM_CDN__` and `__MEDIAPIPE_LITE_MODEL_CDN__`.
+- `PoseTracker.initialize` tries **same-origin first**: local Wasm plus the local lite model, or, for `full`/`heavy`, local Wasm plus the model from Google Storage (`MODEL_PATHS`). If that fails it retries with the Wasm from jsdelivr and the model from Google Storage.
+- `createLandmarker` tries the **GPU delegate, then CPU**, for each source. Effective order: local GPU → local CPU → CDN GPU → CDN CPU. If all fail, a Japanese error is thrown and the splash screen offers a retry.
+- Version bumps: the Wasm path and CDN URL follow the installed package version automatically. A lite model change needs `liteModelCdn` and `liteModelSha256` in `vite.config.ts`; `full`/`heavy` URLs are in `poseTracker.ts`.
+
+### PWA
+`vite-plugin-pwa` in `vite.config.ts` (`registerType: 'autoUpdate'`, inline registration, `display: 'standalone'`). The service worker precaches the built `js/css/html/ico/png/svg` files but **excludes `mediapipe/**`**. Runtime caching covers Google Fonts, `cdn.jsdelivr.net` (CacheFirst) and `storage.googleapis.com/mediapipe-models/` (CacheFirst). No rule covers the same-origin `mediapipe/` files, so don't assume pose tracking works offline.
 
 ### The render loop pattern (critical to understand before editing BodyCanvas)
-The 60fps `requestAnimationFrame` loop in `BodyCanvas` is created **once** in a `useEffect(..., [])` with an empty dependency array. To avoid tearing it down on every prop change, **every prop and callback is mirrored into a `*Ref`** (see the big sync `useEffect` around line 219) and the loop reads `xxxRef.current` instead of the prop directly. When adding a new prop that the loop must react to, you **must** add a matching ref and sync it, or the loop will read a stale value.
+The `requestAnimationFrame` loop in `BodyCanvas` is created **once** in a `useEffect(..., [])` with an empty dependency array, so it keeps the closures from the first render. Therefore:
+- Props and callbacks the loop reads are mirrored into `*Ref`s by a sync `useEffect` ("Sync props and state into refs"), and the loop reads `xxxRef.current`. When adding a prop the loop must react to, you **must** add a matching ref and sync it, or the loop will read a stale value.
+- Each game hook's `updateAndDraw…` function (and `triggerKanjiSuccess` / `kanjiState`) is mirrored into a ref by a second sync effect, so the loop calls the freshest closure.
 
-Transient visual state (trails, particles, ripples, calibration progress, button hover progress, smoothed joints) also lives in refs, not React state — React state is only used for things that drive DOM/JSX (the HTML overlays at the bottom of `BodyCanvas`, the status indicator, splash screen).
+Transient visual state (trails, particles, ripples, calibration progress, button hover progress, smoothed joints) also lives in refs, not React state — React state is used for things that drive DOM/JSX (the HTML title overlays for pose / trace / kanji, the status indicator, splash screen).
 
 ### Joint smoothing & mirroring
-Raw landmarks are lerped (25%/frame) into `smoothedJointsRef` for stable lines. Coordinates are **horizontally mirrored** (`x = (1.0 - rawPt.x) * width`) so the canvas behaves like a real mirror. Note MediaPipe's anatomical naming is from the *subject's* perspective, so `joints.lWrist` (index 15) appears on the *right* side of the mirrored canvas. Landmark indices used: nose 0, eyes 2/5, shoulders 11/12, elbows 13/14, wrists 15/16, hips 23/24, knees 25/26, ankles 27/28, hand points 17–22. Right/left coloring (cyan = `--color-right`, magenta = `--color-left`) comes from CSS variables read live via `getComputedStyle` each frame.
+Raw landmarks are lerped (25%/frame) into `smoothedJointsRef` for stable lines. Coordinates are **horizontally mirrored** (`x = (1.0 - rawPt.x) * width`) so the canvas behaves like a real mirror. MediaPipe's anatomical naming is from the *subject's* perspective, so with the mirroring `joints.lWrist` (index 15) should appear on the *left* side of the canvas, as in a mirror. Landmark indices used: nose 0, eyes 2/5, shoulders 11/12, elbows 13/14, wrists 15/16, hand points 17–22 (index fingers 19/20), hips 23/24, knees 25/26, ankles 27/28.
 
-### Games
-Game logic lives in [src/components/games/](src/components/games/) as custom hooks, each exposing an `updateAndDraw…` function that `BodyCanvas` calls inside the render loop when that game is active:
-- `usePoseMatchingGame` — match a target pose (T-pose, etc.); uses `calculateAngle` (exported from `BodyCanvas`).
-- `useSlowTraceGame` — "イライラ棒"; follow a moving light along a parametric path scaled to the user's shoulder width.
-- `useKanjiWritingGame` — air-draw kanji; owns the `kanjiList` and gesture detection (fist/point/open). Brush trigger can be gesture-gated.
+### Theme colors and camera background
+- Themes are applied by App setting `document.body.className = "theme-…"` in a `useLayoutEffect` (`cyberpunk` uses the `:root` defaults; `aurora`, `gold`, `monochrome` override them in [src/index.css](src/index.css)). Right/left coloring comes from `--color-right` / `--color-left`.
+- `BodyCanvas` does **not** call `getComputedStyle` every frame: `refreshThemeColors` reads the CSS variables into `colorsRef` when `theme` changes (and lazily if the cache is still empty).
+- `cameraBackground`: `"calibration"` (default, shown only while not calibrated), `"always"`, or `"never"`. When shown, the video is drawn mirrored at 0.25 alpha.
+- Canvas `ctx.font` cannot resolve CSS variables; use the literal font stacks (`CANVAS_FONT_SANS` / `CANVAS_FONT_MONO`, or `KANJI_GUIDE_FONT`).
 
-Gestures and "buttons" are **hands-free**: AR air-buttons (mode switch / quit / done) are activated by hovering a hand pointer (index finger, wrist fallback) over an on-canvas circle for ~1s (progress ring). Calibration = whole/upper body in frame for 3s; reset = both wrists above head ("banzai"/Y-pose) for 1.5s.
+## Games
+
+Game logic lives in [src/components/games/](src/components/games/) as custom hooks, each returning `reset`-style helpers and an `updateAndDraw…` function that `BodyCanvas` calls inside the render loop when that game is active (the kanji hook exposes `clearCanvas`, `triggerSuccess` and `kanjiState`).
+
+| `gameType` | Hook | Summary |
+| --- | --- | --- |
+| `pose` | `usePoseMatchingGame` | Hold a target pose (`gamePoses`, 6 poses) for 1.2 s. Upper-body calibration mode excludes `STAR POSE`, `FLAMINGO`, `SQUAT`. Uses `calculateAngle` from `utils/canvasDraw`. |
+| `trace` | `useSlowTraceGame` | "イライラ棒": keep a wrist on a moving light along a path (`getTracePathPoint`). The course anchor (shoulders) is frozen when the countdown starts. 45 s rounds, then a breathing interval, then the next shape. |
+| `kanji` | `useKanjiWritingGame` | Air-write a kanji from `kanjiList`. Ink is drawn only while the tracking point is on the お手本 mask; clapping clears; the 完 air-button completes. No fist/point/open gesture trigger. |
+| `balloon` | `useBalloonPopGame` | Pop balloons with hands, head, knees or ankles. 45 s. |
+| `catch` | `useCatchDodgeGame` | Catch hearts (+1) with the body, keep the head away from spikes (−1). 45 s. |
+| `balance` | `useBalanceGame` | "だるまさんがころんだ": alternate dash (3.5 s) and freeze (2.5 s) phases, scored from an approximate center of mass (shoulders 0.4, hips 0.6). 50 s. |
+| `command` | `useCommandGame` | Follow jump / squat / left / right / turn commands (`isCommandMet`); squat, left and right need a 0.7 s hold. 60 s. |
+
+Kanji specifics: `getKanjiBox` (center `height * 0.58`, side `height * 0.4`), `KANJI_GUIDE_FONT` and `KANJI_GUIDE_SLACK` are shared between the visible guide (BodyCanvas) and the offscreen hit mask (hook) so that what is shown matches what can be drawn on. Change them together. See the [kanji spec](<docs/AR漢字アプリ（BodyEcho拡張）コンセプト仕様書.md>).
+
+Spec documents in [docs/](docs/) exist only for the base mirror, `trace` and `kanji`. There is **no spec document for `pose`, `balloon`, `catch`, `balance` or `command`**. The mirror and trace specs are early design documents and differ from the implementation in places; the code is authoritative.
+
+### Hands-free interaction
+- Calibration: required landmarks (visibility > 0.65) stay in frame for 3 s — `full`: shoulders, hips, knees, ankles; `upper`: shoulders, hips.
+- AR air-buttons appear after calibration: a seven-button arc around the face (形 / 道 / 書 / 風 / 心 / 止 / 令) in the menu; 戻 (quit) in a game, plus 完 (done) while writing a kanji. Hovering a hand pointer (index finger, wrist fallback) fills a progress ring (+1.8 per frame, about 1 s at 60 fps). Each hand drives only its nearest button; a 1.2 s cooldown follows a trigger; after 完, a hand still near the buttons is ignored until it moves away.
+- Reset: both wrists above the head ("banzai"/Y-pose) for 1.5 s. **Disabled while a game is active.**
 
 ### Adding a new game (typical change)
-1. Create `useXxxGame.ts` in `games/` returning `{ updateAndDrawXxxGame, reset, … }`.
-2. Add the game type to the `"pose" | "trace" | "kanji"` union in App and BodyCanvas props.
-3. Wire props → refs in BodyCanvas's sync effect; call your `updateAndDraw` in the game-mode dispatch (~line 965).
-4. Add the air-button entry in `buttonsConfig` and any controls in `ControlPanel`.
+1. Create `useXxxGame.ts` in `games/` returning `{ reset, updateAndDrawXxxGame }`.
+2. Add the type to the `gameType` union everywhere it is spelled out: `App.tsx`, `BodyCanvas.tsx` props, `ControlPanel.tsx` (props and the `onChange` cast), `useSlowTraceGame.ts` and `useKanjiWritingGame.ts` props.
+3. In `BodyCanvas.tsx`: call the hook; add the `updateAndDraw…Ref` and sync it in the second sync effect; call `reset` in `clearTrails`; add the id to `btnHoverProgressesRef` (both the initial value and the reset in `clearTrails`); add the button to `menuButtons`; add the branch to the game-mode dispatch ("Game Mode Overlay & Posture Checks").
+4. Add the option and any controls in `ControlPanel.tsx`.
+
+## Tests
+
+Vitest, no separate Vitest config (it loads `vite.config.ts`). Test files sit next to their sources and cover pure logic only: `calculateAngle`, `gamePoses[].checkMatch`, `getTracePathPoint`, `isCommandMet`. Rendering, React components, camera and MediaPipe have no automated tests.
 
 ## Conventions
 
-- TypeScript is fairly loose here: landmark/joint objects are typed `any` throughout the render path. Match the surrounding style rather than introducing strict pose types mid-file.
-- Styling is vanilla CSS with CSS variables; themes are applied by setting `document.body.className = theme-…`. Colors are pulled from CSS vars at render time, so new themes are added in CSS, not TS.
+- TypeScript is fairly loose in places: `joints` objects are typed `any` in the game hooks and parts of the render path (`no-explicit-any` is off in ESLint). Match the surrounding style; reuse the types in `src/types.ts` where they already apply.
+- Styling is vanilla CSS with CSS variables (some canvas colors and HTML overlay styles are inline in TS). New themes are defined as `body.theme-*` rules in CSS and need a button in `ControlPanel`.
 - All sound goes through the `audioSynth` singleton; never add audio files.
-- MediaPipe assets are loaded from pinned CDN URLs in `poseTracker.ts` and cached by the PWA service worker (`vite.config.ts` workbox rules). If you change model/Wasm versions, update both the URL and the expectation that they're CacheFirst.
