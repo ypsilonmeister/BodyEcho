@@ -27,7 +27,8 @@ class AudioSynth {
   private initContext(): AudioContext {
     if (!this.ctx) {
       // Support standard and legacy names
-      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const AudioCtx: typeof AudioContext = window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext!;
       this.ctx = new AudioCtx();
     }
     

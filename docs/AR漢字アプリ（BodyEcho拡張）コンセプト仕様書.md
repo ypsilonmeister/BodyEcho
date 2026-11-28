@@ -25,7 +25,7 @@
 
 ## **4\. 現行の実装仕様（お手本マスク方式）**
 
-BodyEcho（MediaPipe Tasks Vision の PoseLandmarker）上の 1 モード `kanji` として実装している。主なコードは `src/components/games/useKanjiWritingGame.ts`（判定・描画）と `src/components/BodyCanvas.tsx`（お手本表示・エアボタン）。
+BodyEcho（MediaPipe Tasks Vision の PoseLandmarker）上の 1 モード `kanji` として実装している。主なコードは `src/components/games/useKanjiWritingGame.ts`（判定・描画）、`src/utils/overlayDraw.ts`（お手本表示）、`src/utils/airButtons.ts` と `src/hooks/useAirButtons.ts`（エアボタン）、`src/utils/kanjiLayout.ts`（配置）。これらを `src/components/BodyCanvas.tsx` の描画ループが呼ぶ。
 
 ### **4.1. 開始と画面構成**
 
