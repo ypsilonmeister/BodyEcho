@@ -81,6 +81,10 @@ function App() {
   // Automatically close configuration panel when starting gameplay
   useEffect(() => {
     if (gameMode) {
+      // gameMode is also switched by the air buttons inside BodyCanvas's
+      // render loop, not only by an event handler here, so this effect is
+      // what closes the panel. Kept as is (react-hooks/set-state-in-effect).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPanelOpen(false);
     }
   }, [gameMode]);

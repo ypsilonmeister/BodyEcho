@@ -1,5 +1,8 @@
 // Shared types across BodyCanvas, canvas draw helpers, and game hooks.
 
+// The game modes selectable from the menu air buttons / settings panel.
+export type GameType = "pose" | "trace" | "kanji" | "balloon" | "catch" | "balance" | "command";
+
 export interface Point2D {
   x: number;
   y: number;
@@ -18,7 +21,7 @@ export interface Landmark {
 // Alias kept distinct for call-site clarity (joints are landmarks in canvas space).
 export type Joint = Landmark;
 
-// Theme color set resolved from CSS variables (see refreshThemeColors in BodyCanvas).
+// Theme color set resolved from CSS variables (see readThemeColors in utils/themeColors).
 export interface ThemeColors {
   right: string;
   left: string;

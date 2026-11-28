@@ -35,7 +35,11 @@ The app is a single-page React app with **one continuous canvas render loop** th
 ### Data flow / lifecycle
 1. [src/App.tsx](src/App.tsx) owns the configuration state (theme, game mode/type, trails, calibration mode, camera background, complexity, camera device, trace and kanji settings, volume…) and the lifecycle (`handleStartApp` initializes MediaPipe, then requests the camera, then starts the tracking loop). Settings are not persisted across reloads.
 2. [src/utils/poseTracker.ts](src/utils/poseTracker.ts) — singleton (`poseTracker`) wrapping MediaPipe `PoseLandmarker` from `@mediapipe/tasks-vision` (`VIDEO` mode, one pose, 33 landmarks). Its tracking loop throttles inference from the measured detection time (interval clamped to 33–120 ms) and calls back into App with the results. Model complexity (`lite`/`full`/`heavy`) and camera device are hot-swappable — App reinitializes the tracker / switches the stream in `useEffect`s when those change.
-3. [src/components/BodyCanvas.tsx](src/components/BodyCanvas.tsx) — receives `landmarks` as a prop and renders everything (camera background, skeleton, trails, particles, ripples, calibration overlay, AR air-buttons, kanji guide, game overlays). **This is the largest and most important file.**
+3. [src/components/BodyCanvas.tsx](src/components/BodyCanvas.tsx) — receives `landmarks` as a prop and owns the render loop, which draws everything (camera background, skeleton, trails, particles, ripples, calibration overlay, AR air-buttons, kanji guide, game overlays). It composes the pieces below; **the per-frame order of these calls is the behavior**, so keep it when editing:
+   - [src/hooks/](src/hooks/) — stateful parts used by the loop: `useCalibration` (3 s calibration timer and overlay), `useResetGesture` (banzai reset and its ring), `useAirButtons` (air-button hover progress, cooldown, 完 hold, trigger and drawing), `useCanvasResize`, `useMeasuredHeight` (kanji text height). Their callbacks are stable (`useCallback`) and keep state in refs.
+   - [src/components/games/useGames.ts](src/components/games/useGames.ts) — calls the seven game hooks, keeps their latest-ref mirrors, `resetAllGames`, and dispatches the loop to the active game (`updateAndDrawActiveGame`).
+   - [src/components/GameOverlays.tsx](src/components/GameOverlays.tsx) — the HTML title/instruction overlays for `pose`, `trace` and `kanji`.
+   - Pure helpers in `src/utils/`: `bodyJoints` (smoothing, mirroring, named joints, hand pointer), `airButtons` (menu/in-game layout, comfort-reach row, nearest-button hover resolution, button drawing), `skeletonDraw` (angles, stretch ripples/clicks, bones and joints), `jointTrails`, `particleEffects` (fireworks, sparkles), `overlayDraw` (calibration frame, reset ring, kanji guide), `themeColors`, `kanjiLayout`.
 4. [src/components/ControlPanel.tsx](src/components/ControlPanel.tsx) — the settings side drawer; controlled inputs wired to App state.
 5. [src/utils/audioSynth.ts](src/utils/audioSynth.ts) — singleton (`audioSynth`) generating all SFX live via Web Audio API (no audio assets). Lazily inits AudioContext to satisfy browser autoplay policy.
 6. [src/utils/canvasDraw.ts](src/utils/canvasDraw.ts) — pure helpers (`calculateAngle`, `drawBone`, `drawJoint`, `updateAndDrawParticles`, `updateAndDrawRipples`) and the canvas font stacks `CANVAS_FONT_SANS` / `CANVAS_FONT_MONO`. [src/types.ts](src/types.ts) holds the shared types.
@@ -51,9 +55,10 @@ The app is a single-page React app with **one continuous canvas render loop** th
 `vite-plugin-pwa` in `vite.config.ts` (`registerType: 'autoUpdate'`, inline registration, `display: 'standalone'`). The service worker precaches the built `js/css/html/ico/png/svg` files but **excludes `mediapipe/**`**. Runtime caching covers Google Fonts, `cdn.jsdelivr.net` (CacheFirst) and `storage.googleapis.com/mediapipe-models/` (CacheFirst). No rule covers the same-origin `mediapipe/` files, so don't assume pose tracking works offline.
 
 ### The render loop pattern (critical to understand before editing BodyCanvas)
-The `requestAnimationFrame` loop in `BodyCanvas` is created **once** in a `useEffect(..., [])` with an empty dependency array, so it keeps the closures from the first render. Therefore:
+The `requestAnimationFrame` loop in `BodyCanvas` is created **once** in a `useEffect` whose dependencies are all stable, so it keeps the closures from the first render. Therefore:
 - Props and callbacks the loop reads are mirrored into `*Ref`s by a sync `useEffect` ("Sync props and state into refs"), and the loop reads `xxxRef.current`. When adding a prop the loop must react to, you **must** add a matching ref and sync it, or the loop will read a stale value.
-- Each game hook's `updateAndDraw…` function (and `triggerKanjiSuccess` / `kanjiState`) is mirrored into a ref by a second sync effect, so the loop calls the freshest closure.
+- Each game hook's `updateAndDraw…` function (and `triggerKanjiSuccess` / `kanjiState`) is mirrored into a ref by a sync effect in `useGames`, so the loop calls the freshest closure.
+- The loop effect lists its dependencies (ESLint `react-hooks/exhaustive-deps` is on), but they are all stable callbacks and refs, so it still runs once. Passing a callback that changes per render would restart the loop (and its cleanup cancels calibration/reset), so give new loop-facing callbacks stable identities (`useCallback` over refs) or read them through a ref.
 
 Transient visual state (trails, particles, ripples, calibration progress, button hover progress, smoothed joints) also lives in refs, not React state — React state is used for things that drive DOM/JSX (the HTML title overlays for pose / trace / kanji, the status indicator, splash screen).
 
@@ -62,13 +67,13 @@ Raw landmarks are lerped (25%/frame) into `smoothedJointsRef` for stable lines. 
 
 ### Theme colors and camera background
 - Themes are applied by App setting `document.body.className = "theme-…"` in a `useLayoutEffect` (`cyberpunk` uses the `:root` defaults; `aurora`, `gold`, `monochrome` override them in [src/index.css](src/index.css)). Right/left coloring comes from `--color-right` / `--color-left`.
-- `BodyCanvas` does **not** call `getComputedStyle` every frame: `refreshThemeColors` reads the CSS variables into `colorsRef` when `theme` changes (and lazily if the cache is still empty).
+- `BodyCanvas` does **not** call `getComputedStyle` every frame: `readThemeColors` (`utils/themeColors.ts`) reads the CSS variables into `colorsRef` when `theme` changes (and lazily if the cache is still empty).
 - `cameraBackground`: `"calibration"` (default, shown only while not calibrated), `"always"`, or `"never"`. When shown, the video is drawn mirrored at 0.25 alpha.
 - Canvas `ctx.font` cannot resolve CSS variables; use the literal font stacks (`CANVAS_FONT_SANS` / `CANVAS_FONT_MONO`, or `KANJI_GUIDE_FONT`).
 
 ## Games
 
-Game logic lives in [src/components/games/](src/components/games/) as custom hooks, each returning `reset`-style helpers and an `updateAndDraw…` function that `BodyCanvas` calls inside the render loop when that game is active (the kanji hook exposes `clearCanvas`, `triggerSuccess` and `kanjiState`).
+Game logic lives in [src/components/games/](src/components/games/) as custom hooks, each returning `reset`-style helpers and an `updateAndDraw…` function that the render loop calls (through `useGames`) when that game is active (the kanji hook exposes `clearCanvas`, `triggerSuccess` and `kanjiState`).
 
 | `gameType` | Hook | Summary |
 | --- | --- | --- |
@@ -80,7 +85,7 @@ Game logic lives in [src/components/games/](src/components/games/) as custom hoo
 | `balance` | `useBalanceGame` | "だるまさんがころんだ": alternate dash (3.5 s) and freeze (2.5 s) phases, scored from an approximate center of mass (shoulders 0.4, hips 0.6). 50 s. |
 | `command` | `useCommandGame` | Follow jump / squat / left / right / turn commands (`isCommandMet`); squat, left and right need a 0.7 s hold. 60 s. |
 
-Kanji specifics: `getKanjiBox` (center `height * 0.58`, side `height * 0.4`), `KANJI_GUIDE_FONT` and `KANJI_GUIDE_SLACK` are shared between the visible guide (BodyCanvas) and the offscreen hit mask (hook) so both use the same glyph geometry. Change them together. The mask only gates which tracking points are accepted: segments joining accepted points are neither tested nor clipped, so ink can extend outside the guide (code comments claiming otherwise overstate this). See the [kanji spec](<docs/AR漢字アプリ（BodyEcho拡張）コンセプト仕様書.md>).
+Kanji specifics: `getKanjiBox` (center `height * 0.58`, side `height * 0.4`), `KANJI_GUIDE_FONT` and `KANJI_GUIDE_SLACK` are shared between the visible guide (`drawKanjiGuide` in `utils/overlayDraw.ts`) and the offscreen hit mask (hook) so both use the same glyph geometry. Change them together. The mask only gates which tracking points are accepted: segments joining accepted points are neither tested nor clipped, so ink can extend outside the guide (code comments claiming otherwise overstate this). See the [kanji spec](<docs/AR漢字アプリ（BodyEcho拡張）コンセプト仕様書.md>).
 
 Spec documents in [docs/](docs/) exist only for the base mirror, `trace` and `kanji`. There is **no spec document for `pose`, `balloon`, `catch`, `balance` or `command`**. The mirror and trace specs are early design documents and differ from the implementation in places; the code is authoritative.
 
@@ -91,8 +96,8 @@ Spec documents in [docs/](docs/) exist only for the base mirror, `trace` and `ka
 
 ### Adding a new game (typical change)
 1. Create `useXxxGame.ts` in `games/` returning `{ reset, updateAndDrawXxxGame }`.
-2. Add the type to the `gameType` union everywhere it is spelled out: `App.tsx`, `BodyCanvas.tsx` props, `ControlPanel.tsx` (props and the `onChange` cast), `useSlowTraceGame.ts` and `useKanjiWritingGame.ts` props.
-3. In `BodyCanvas.tsx`: call the hook; add the `updateAndDraw…Ref` and sync it in the second sync effect; call `reset` in `clearTrails`; add the id to `btnHoverProgressesRef` (both the initial value and the reset in `clearTrails`); add the button to `menuButtons`; add the branch to the game-mode dispatch ("Game Mode Overlay & Posture Checks").
+2. Add the type to the `gameType` union everywhere it is spelled out: `GameType` in `types.ts` (used by `BodyCanvas.tsx` and the new modules), `App.tsx`, `ControlPanel.tsx` (props and the `onChange` cast), `useSlowTraceGame.ts` and `useKanjiWritingGame.ts` props.
+3. In `games/useGames.ts`: call the hook; add the `updateAndDraw…Ref` and sync it in the mirror effect; call `reset` in `resetAllGames`; add the branch to `updateAndDrawActiveGame`. In `utils/airButtons.ts`: add the button to `MENU_BUTTONS` and the id to `createButtonProgress`.
 4. Add the option and any controls in `ControlPanel.tsx`.
 
 ## Tests
@@ -101,6 +106,6 @@ Vitest, no separate Vitest config (it loads `vite.config.ts`). Test files sit ne
 
 ## Conventions
 
-- TypeScript is fairly loose in places: `joints` objects are typed `any` in the game hooks and parts of the render path (`no-explicit-any` is off in ESLint). Match the surrounding style; reuse the types in `src/types.ts` where they already apply.
+- TypeScript is loose in the game hooks: `joints` / `colors` are typed `any` there. ESLint turns `no-explicit-any` (and, for some hooks, `react-hooks/immutability` / `react-hooks/refs`) off only for the files listed at the end of [eslint.config.js](eslint.config.js); everywhere else these rules are errors. Don't add files to those lists; new code uses `BodyJoints` (`utils/bodyJoints.ts`) and the types in `src/types.ts`.
 - Styling is vanilla CSS with CSS variables (some canvas colors and HTML overlay styles are inline in TS). New themes are defined as `body.theme-*` rules in CSS and need a button in `ControlPanel`.
 - All sound goes through the `audioSynth` singleton; never add audio files.
