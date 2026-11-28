@@ -130,7 +130,7 @@ function App() {
               },
               (err) => {
                 console.error(err);
-                setModelError("Tracking loop failure.");
+                setModelError("姿勢トラッキング中にエラーが発生しました。");
               }
             );
           }
@@ -170,7 +170,7 @@ function App() {
               },
               (err) => {
                 console.error(err);
-                setModelError("Tracking loop error.");
+                setModelError("姿勢トラッキング中にエラーが発生しました。");
               }
             );
           }
@@ -179,7 +179,7 @@ function App() {
           if (previousDeviceId) {
             setSelectedDeviceId(previousDeviceId);
           }
-          setModelError(getErrorMessage(err, "Failed to switch camera device."));
+          setModelError(getErrorMessage(err, "カメラを切り替えられませんでした。"));
         } finally {
           setIsModelLoading(false);
         }
@@ -242,7 +242,7 @@ function App() {
           },
           (err) => {
             console.error(err);
-            setModelError("Pose tracking loop error occurred.");
+            setModelError("姿勢トラッキング中にエラーが発生しました。");
           }
         );
       }
@@ -252,7 +252,7 @@ function App() {
       if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
         setCameraDenied(true);
       } else {
-        setModelError(getErrorMessage(err, "Failed to initialize skeleton tracking."));
+        setModelError(getErrorMessage(err, "骨格トラッキングを起動できませんでした。"));
       }
     } finally {
       setIsModelLoading(false);
@@ -322,22 +322,22 @@ function App() {
               <div>
                 <div className="spinner" />
                 <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--color-right)" }}>
-                  LOADING TRACKER WASM...
+                  トラッキング機能を読み込み中...
                 </div>
               </div>
             ) : cameraDenied ? (
               <div style={{ color: "#ff4444", marginBottom: 24 }}>
                 <AlertCircle size={32} style={{ margin: "0 auto 12px auto" }} />
-                <h3 style={{ margin: "0 0 6px 0" }}>Camera Access Denied</h3>
+                <h3 style={{ margin: "0 0 6px 0" }}>カメラへのアクセスが拒否されました</h3>
                 <p style={{ fontSize: 13, margin: 0 }}>
-                  Please enable camera permission in your browser settings to run the skeleton tracking model.
+                  骨格トラッキングを使うには、ブラウザの設定でカメラの使用を許可してください。
                 </p>
                 <button 
                   onClick={handleStartApp}
                   className="btn-primary" 
                   style={{ marginTop: 20, background: "#ff4444", color: "#fff", boxShadow: "0 4px 12px rgba(255, 68, 68, 0.3)" }}
                 >
-                  <RefreshCw size={18} /> Retry Access
+                  <RefreshCw size={18} /> 再試行
                 </button>
               </div>
             ) : modelError ? (
@@ -354,7 +354,7 @@ function App() {
               </div>
             ) : (
               <button onClick={handleStartApp} className="btn-primary">
-                <Camera size={18} /> START DIGITAL MIRROR
+                <Camera size={18} /> デジタルミラーをはじめる
               </button>
             )}
 
@@ -370,7 +370,7 @@ function App() {
               gap: 6
             }}>
               <HelpCircle size={14} />
-              <span>Camera feed is processed locally and never sent over the web.</span>
+              <span>カメラの映像はこの端末内で処理され、インターネットに送信されることはありません。</span>
             </div>
           </div>
         </div>

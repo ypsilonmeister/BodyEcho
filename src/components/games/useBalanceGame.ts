@@ -36,7 +36,6 @@ export const useBalanceGame = ({
   const comRef = useRef<{ x: number; y: number } | null>(null);
   const prevComRef = useRef<{ x: number; y: number } | null>(null);
   const velRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const trailRef = useRef<Array<{ x: number; y: number }>>([]);
   const lastFrameRef = useRef<number>(0);
 
   // Game phase machine.
@@ -58,7 +57,6 @@ export const useBalanceGame = ({
       comRef.current = null;
       prevComRef.current = null;
       velRef.current = { x: 0, y: 0 };
-      trailRef.current = [];
       lastFrameRef.current = Date.now();
       phaseRef.current = "countdown";
       phaseStartRef.current = Date.now();
@@ -70,7 +68,6 @@ export const useBalanceGame = ({
 
   const reset = () => {
     phaseRef.current = "idle";
-    trailRef.current = [];
   };
 
   const updateAndDrawBalanceGame = (
@@ -147,10 +144,6 @@ export const useBalanceGame = ({
     // Normalize speed by body scale so it's distance-independent.
     const normSpeed = speed / Math.max(1, bodyScale);
 
-    // Sway trail.
-    trailRef.current.push({ x: com.x, y: com.y });
-    if (trailRef.current.length > 40) trailRef.current.shift();
-
     const phase = phaseRef.current;
     const phaseElapsed = now - phaseStartRef.current;
 
@@ -226,7 +219,7 @@ export const useBalanceGame = ({
       }
     }
 
-    // --- Draw CoM + arrows + trail ---
+    // --- Draw CoM + arrows ---
     const stopAnchor = phaseRef.current === "stop" ? stopAnchorRef.current : null;
     drawCoM(ctx, com, velRef.current, bodyScale, normSpeed, colors, stopAnchor, particlesRef);
 
@@ -268,8 +261,8 @@ export const useBalanceGame = ({
   };
 };
 
-// Draw the CoM dot, sway trail, velocity arrow, and (during stop) the freeze
-// target ring. Pulled out so the timeup screen can keep showing the CoM.
+// Draw the CoM dot, velocity arrow, and (during stop) the freeze target
+// ring. Pulled out so the timeup screen can keep showing the CoM.
 function drawCoM(
   ctx: CanvasRenderingContext2D,
   com: { x: number; y: number },

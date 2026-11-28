@@ -395,22 +395,6 @@ class AudioSynth {
       freqEnd: 80
     });
   }
-
-  /**
-   * Sound effect: nice success pentatonic scale sweep for Kanji completion
-   */
-  public playKanjiSuccess() {
-    const notes = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50]; // C5, D5, E5, G5, A5, C6
-    notes.forEach((freq, index) => {
-      this.playTone({
-        freq,
-        type: 'sine',
-        duration: 0.5,
-        gainStart: 0.1,
-        delay: index * 0.06
-      });
-    });
-  }
 }
 
 export const audioSynth = new AudioSynth();

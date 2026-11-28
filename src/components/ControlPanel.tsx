@@ -421,7 +421,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         }}>
           <Info size={16} style={{ flexShrink: 0, color: "var(--color-right)" }} />
           <div>
-            To reset manually, raise both hands above your head for 1.5 seconds.
+            手動でリセットするには、両手を頭の上に1.5秒間あげてください。
           </div>
         </div>
       </div>
