@@ -1,8 +1,8 @@
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect, useState, useCallback } from "react";
 import { audioSynth } from "../utils/audioSynth";
 import usePoseMatchingGame from "./games/usePoseMatchingGame";
 import useSlowTraceGame from "./games/useSlowTraceGame";
-import useKanjiWritingGame, { kanjiList, getKanjiBox, KANJI_GUIDE_FONT, KANJI_GUIDE_SLACK } from "./games/useKanjiWritingGame";
+import useKanjiWritingGame, { kanjiList, KANJI_GUIDE_FONT, KANJI_GUIDE_SCALE, KANJI_GUIDE_SLACK } from "./games/useKanjiWritingGame";
 import useBalloonPopGame from "./games/useBalloonPopGame";
 import useCatchDodgeGame from "./games/useCatchDodgeGame";
 import useBalanceGame from "./games/useBalanceGame";
@@ -85,6 +85,21 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   // Canvas size in CSS px, for placing the HTML overlays.
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  // Rendered height of the kanji text, which the kanji layout makes room for.
+  const [kanjiTextHeight, setKanjiTextHeight] = useState(0);
+  const kanjiTextHeightRef = useRef(0);
+  const measureKanjiText = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const measure = () => {
+      const height = el.getBoundingClientRect().height;
+      kanjiTextHeightRef.current = height;
+      setKanjiTextHeight(height);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, []);
 
   // Calibration State
   const calibrationProgressRef = useRef<number>(0);
@@ -609,7 +624,12 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         }
 
         // Responsive dynamic sizing for Air Buttons (larger on PC due to user distance, scaled for tablet/mobile)
-        const btnRadius = getAirButtonRadius(width, height);
+        // In kanji mode the layout also places the writing box, and may use
+        // smaller buttons to fit short screens.
+        const kanjiLayout = gameModeRef.current && gameTypeRef.current === "kanji"
+          ? getKanjiLayout(width, height, kanjiTextHeightRef.current)
+          : null;
+        const btnRadius = kanjiLayout?.buttonRadius ?? getAirButtonRadius(width, height);
 
         const collisionRadius = btnRadius * AIR_BUTTON_HIT_SCALE;
 
@@ -688,7 +708,6 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           // In-game: a single centered Quit button. Kanji mode instead places
           // Quit and Done around its writing box and text (see getKanjiLayout);
           // Quit keeps that spot while the success message is shown.
-          const kanjiLayout = gameTypeRef.current === "kanji" ? getKanjiLayout(width, height) : null;
           const rowY = kanjiLayout ? kanjiLayout.clampButtonY(btnY) : btnY;
           buttonsConfig.push({
             id: "quit" as const,
@@ -962,13 +981,13 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         updateAndDrawParticles(ctx, particlesRef.current);
 
         // Draw Kanji guide outline on the canvas background
-        if (gameTypeRef.current === "kanji" && gameModeRef.current) {
+        if (kanjiLayout) {
           const activeKanji = kanjiList.find(k => k.char === kanjiCharRef.current) || kanjiList[0];
           
           ctx.save();
-          // Box geometry is shared with the "area" draw-trigger (getKanjiBox)
-          // so the visible frame and the hit-test stay in lock-step.
-          const { cX, cY, boxSize, left, top } = getKanjiBox(width, height);
+          // The same box goes to the draw-trigger below, so the visible frame
+          // and the hit-test stay in lock-step.
+          const { cX, cY, boxSize, left, top } = kanjiLayout.box;
 
           // Draw school kanji-grid boundary
           ctx.fillStyle = "rgba(255, 255, 255, 0.02)";
@@ -994,7 +1013,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           // mask (boxSize * KANJI_GUIDE_SLACK) so the visible line and the
           // drawable area are identical — drawing only ever happens where a
           // line is actually shown.
-          ctx.font = `bold ${height * 0.34}px ${KANJI_GUIDE_FONT}`;
+          ctx.font = `bold ${boxSize * KANJI_GUIDE_SCALE}px ${KANJI_GUIDE_FONT}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.lineJoin = "round";
@@ -1105,8 +1124,8 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
             updateAndDrawPoseGameRef.current(ctx, joints, width, height, colors, jointRadius, triggerFireworks);
           } else if (gameTypeRef.current === "trace") {
             updateAndDrawTraceGameRef.current(ctx, joints, width, height, colors, particlesRef);
-          } else if (gameTypeRef.current === "kanji") {
-            updateAndDrawKanjiGameRef.current(ctx, joints, width, height, colors, particlesRef, triggerFireworks);
+          } else if (kanjiLayout) {
+            updateAndDrawKanjiGameRef.current(ctx, joints, width, height, colors, particlesRef, triggerFireworks, kanjiLayout);
           } else if (gameTypeRef.current === "balloon") {
             updateAndDrawBalloonGameRef.current(ctx, joints, width, height, colors, particlesRef, triggerFireworks);
           } else if (gameTypeRef.current === "catch") {
@@ -1460,7 +1479,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
 
   const kanjiLayout = calibrated && gameMode && gameType === "kanji"
-    ? getKanjiLayout(viewport.width, viewport.height)
+    ? getKanjiLayout(viewport.width, viewport.height, kanjiTextHeight)
     : null;
   const kanjiBelow = kanjiLayout?.overlayBelow ?? false;
 
@@ -1554,7 +1573,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
 
       {/* AR Kanji Mode instruction and gesture status overlay */}
       {kanjiLayout && (
-        <div style={{
+        <div ref={measureKanjiText} style={{
           position: "absolute",
           top: kanjiBelow ? kanjiLayout.overlayBelowTop : KANJI_OVERLAY_TOP,
           width: kanjiBelow ? "calc(100% - 16px)" : KANJI_OVERLAY_WIDTH,
