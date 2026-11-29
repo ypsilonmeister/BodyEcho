@@ -24,6 +24,7 @@ npx vitest run -t "T-POSE"                    # tests matching a name
 
 `npm run dev` and `npm run build` first prepare `public/mediapipe/` (see "MediaPipe assets"). The lite model is downloaded from Google Storage when no copy with the expected hash is there, so that step needs network access.
 
+- TypeScript runs side by side: `tsc` (used by `npm run build` and CI) is TypeScript 7 from the `@typescript/native` alias, while the `typescript` package is `@typescript/typescript6` (TS 6 API) because typescript-eslint 8 does not support TS 7.0. Drop the alias once typescript-eslint supports the TS 7 API.
 - CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests (Node 22): `npm ci` → `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build`.
 - Deploy: [.github/workflows/deploy.yml](.github/workflows/deploy.yml) runs on push to `main`/`master` (or manually) → lint, build, GitHub Pages. It does not run tests.
 - Vite `base` is `/BodyEcho/`, so the app is served from a subpath — keep this in mind for any absolute asset URLs (use `import.meta.env.BASE_URL`).
@@ -48,7 +49,7 @@ The app is a single-page React app with **one continuous canvas render loop** th
 - [vite.config.ts](vite.config.ts) (`prepareMediaPipeAssets`) copies the Wasm directory of the installed `@mediapipe/tasks-vision` package to `public/mediapipe/<version>/wasm/` and downloads the **lite** model to `public/mediapipe/pose_landmarker_lite.task`, verifying it against `liteModelSha256`. The directory is git-ignored. It is skipped in test mode and for `vite preview`.
 - The same config injects `__MEDIAPIPE_VERSION__`, `__MEDIAPIPE_WASM_CDN__` and `__MEDIAPIPE_LITE_MODEL_CDN__`.
 - `PoseTracker.initialize` tries **same-origin first**: local Wasm plus the local lite model, or, for `full`/`heavy`, local Wasm plus the model from Google Storage (`MODEL_PATHS`). If that fails it retries with the Wasm from jsdelivr and the model from Google Storage.
-- For each source, `createLandmarker` first awaits `FilesetResolver.forVisionTasks`; once that resolves it tries the **GPU delegate, then CPU**. Effective order: local GPU → local CPU → CDN GPU → CDN CPU. If `forVisionTasks` itself rejects, neither delegate is tried for that source. In tasks-vision 0.10.35 it only builds the Wasm file URLs, so Wasm/model load failures surface in `createFromOptions` and both delegates are tried before moving on. If all fail, a Japanese error is thrown and the splash screen offers a retry.
+- For each source, `createLandmarker` first awaits `FilesetResolver.forVisionTasks`; once that resolves it tries the **GPU delegate, then CPU**. Effective order: local GPU → local CPU → CDN GPU → CDN CPU. If `forVisionTasks` itself rejects, neither delegate is tried for that source. In tasks-vision 1.2.3 it only builds the Wasm file URLs (1.x no longer ships a non-SIMD Wasm build or `isSimdSupported`), so Wasm/model load failures surface in `createFromOptions` and both delegates are tried before moving on. If all fail, a Japanese error is thrown and the splash screen offers a retry.
 - Version bumps: the Wasm path and CDN URL follow the installed package version automatically. A lite model change needs `liteModelCdn` and `liteModelSha256` in `vite.config.ts`; `full`/`heavy` URLs are in `poseTracker.ts`.
 
 ### PWA

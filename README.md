@@ -72,7 +72,7 @@
 | Lite | 同一オリジン | 同一オリジン | WASM・モデルとも CDN |
 | Full / Heavy | 同一オリジン | Google Storage | WASM は jsdelivr、モデルは Google Storage |
 
-それぞれの経路では、まず WASM の参照先を解決します（`FilesetResolver.forVisionTasks`）。解決できたら GPU を試し、初期化に失敗すると CPU を使います（同一オリジン GPU → 同一オリジン CPU → CDN GPU → CDN CPU）。解決の処理自体が失敗した経路では、GPU と CPU のどちらも試しません。なお、MediaPipe 0.10.35 のこの処理はファイルの URL を組み立てるだけです。WASM やモデルの読み込みは各初期化の中で行われるため、読み込みに失敗した場合は、その経路の GPU と CPU を両方試してから次に進みます。すべて失敗した場合はエラーメッセージと再試行ボタンを表示します。
+それぞれの経路では、まず WASM の参照先を解決します（`FilesetResolver.forVisionTasks`）。解決できたら GPU を試し、初期化に失敗すると CPU を使います（同一オリジン GPU → 同一オリジン CPU → CDN GPU → CDN CPU）。解決の処理自体が失敗した経路では、GPU と CPU のどちらも試しません。なお、MediaPipe 1.2.3 のこの処理はファイルの URL を組み立てるだけです（1.x では SIMD 非対応環境向けの WASM は同梱されていません）。WASM やモデルの読み込みは各初期化の中で行われるため、読み込みに失敗した場合は、その経路の GPU と CPU を両方試してから次に進みます。すべて失敗した場合はエラーメッセージと再試行ボタンを表示します。
 
 カメラ映像の姿勢推定はブラウザ内で行います。
 
