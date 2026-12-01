@@ -1,5 +1,8 @@
 import { useRef, useEffect } from "react";
+import type { RefObject } from "react";
+import type { Landmark, Particle, ThemeColors } from "../../types";
 import { audioSynth } from "../../utils/audioSynth";
+import type { BodyJoints } from "../../utils/bodyJoints";
 import { CANVAS_FONT_SANS, CANVAS_FONT_MONO } from "../../utils/canvasDraw";
 
 type Command = "jump" | "squat" | "right" | "left" | "spinRight" | "spinLeft";
@@ -25,9 +28,17 @@ const COMMAND_LABELS: Record<Command, string> = {
 
 const ALL_COMMANDS: Command[] = ["jump", "squat", "right", "left", "spinRight", "spinLeft"];
 
+type CommandShoulder = Pick<Landmark, "x" | "y"> & Partial<Pick<Landmark, "z">>;
+
+interface CommandJoints {
+  nose?: Pick<Landmark, "x" | "y" | "visibility"> | null;
+  lShoulder?: CommandShoulder | null;
+  rShoulder?: CommandShoulder | null;
+}
+
 // Does the body currently satisfy the active command? Returns true when met.
 // For hold-commands the caller manages the dwell timer.
-export const isCommandMet = (cmd: Command, joints: any, base: { x: number; y: number; sw: number }) => {
+export const isCommandMet = (cmd: Command, joints: CommandJoints, base: { x: number; y: number; sw: number }) => {
   const nose = joints.nose;
   if (!nose || nose.visibility < 0.5) return false;
   const sw = base.sw;
@@ -113,12 +124,12 @@ export const useCommandGame = ({
 
   const updateAndDrawCommandGame = (
     ctx: CanvasRenderingContext2D,
-    joints: any,
+    joints: BodyJoints,
     width: number,
     height: number,
-    colors: any,
-    particlesRef: React.MutableRefObject<any[]>,
-    triggerFireworks: (centerX: number, centerY: number, colors: any) => void
+    colors: ThemeColors,
+    particlesRef: RefObject<Particle[]>,
+    triggerFireworks: (centerX: number, centerY: number, colors: ThemeColors) => void
   ) => {
     const state = stateRef.current;
     const now = Date.now();
@@ -167,15 +178,15 @@ export const useCommandGame = ({
       return;
     }
 
-    const nose = joints.nose;
-    const haveBody = nose && nose.visibility > 0.5 && joints.lShoulder && joints.rShoulder;
+    const { nose, lShoulder, rShoulder } = joints;
+    const haveBody = nose && nose.visibility > 0.5 && lShoulder && rShoulder;
 
     // Capture baseline once: when the player holds still near center.
     if (!baseRef.current) {
       if (haveBody) {
         const sw = Math.hypot(
-          joints.lShoulder.x - joints.rShoulder.x,
-          joints.lShoulder.y - joints.rShoulder.y
+          lShoulder.x - rShoulder.x,
+          lShoulder.y - rShoulder.y
         );
         // Treat "still" as low nose motion; approximate by just waiting ~1s with
         // a body present (kids settle quickly at game start).
