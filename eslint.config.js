@@ -35,7 +35,14 @@ export default defineConfig([
   // before its declaration). They stay off here until each hook is fixed; see
   // the plan in Issue #18 / its PR. Remove a file from a list once it passes.
   {
-    files: ['src/components/games/use*Game.ts'],
+    files: [
+      'src/components/games/useBalanceGame.ts',
+      'src/components/games/useBalloonPopGame.ts',
+      'src/components/games/useCatchDodgeGame.ts',
+      'src/components/games/useKanjiWritingGame.ts',
+      'src/components/games/usePoseMatchingGame.ts',
+      'src/components/games/useSlowTraceGame.ts',
+    ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
     },
