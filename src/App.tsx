@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { 
   Camera, 
   AlertCircle, 
@@ -11,6 +11,7 @@ import ControlPanel from "./components/ControlPanel";
 import { poseTracker, PoseSetupError } from "./utils/poseTracker";
 import type { PoseComplexity, PoseLandmarks } from "./utils/poseTracker";
 import { audioSynth } from "./utils/audioSynth";
+import { loadRotate180, rotateLandmarks180, saveRotate180 } from "./utils/cameraRotation";
 
 // Browser and internal error messages are English: they stay in the console.
 const getErrorMessage = (err: unknown, fallback: string) => {
@@ -39,6 +40,8 @@ function App() {
   const [kanjiHand, setKanjiHand] = useState<"left" | "right">("right");
   const [kanjiChar, setKanjiChar] = useState<string>("雨");
   const [kanjiBrushStyle, setKanjiBrushStyle] = useState<"neon" | "flame" | "rainbow">("neon");
+  // Upside-down camera correction (the only setting kept across reloads)
+  const [rotate180, setRotate180] = useState<boolean>(loadRotate180);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("");
   
@@ -72,6 +75,16 @@ function App() {
   useLayoutEffect(() => {
     document.body.className = `theme-${theme}`;
   }, [theme]);
+
+  useEffect(() => {
+    saveRotate180(rotate180);
+  }, [rotate180]);
+
+  // Converted here, before smoothing, calibration and games see the pose.
+  const orientedLandmarks = useMemo(
+    () => (rotate180 && landmarks ? rotateLandmarks180(landmarks) : landmarks),
+    [rotate180, landmarks]
+  );
 
   useEffect(() => {
     audioSynth.setVolume(volume);
@@ -398,7 +411,8 @@ function App() {
       {/* Floating interactive drawing canvas */}
       {isCameraActive && (
         <BodyCanvas
-          landmarks={landmarks}
+          landmarks={orientedLandmarks}
+          rotate180={rotate180}
           calibrated={calibrated}
           setCalibrated={setCalibrated}
           showTrails={showTrails}
@@ -456,6 +470,8 @@ function App() {
           setTraceSpeed={setTraceSpeed}
           stretchHighlights={stretchHighlights}
           setStretchHighlights={setStretchHighlights}
+          rotate180={rotate180}
+          setRotate180={setRotate180}
           devices={devices}
           selectedDeviceId={selectedDeviceId}
           setSelectedDeviceId={setSelectedDeviceId}

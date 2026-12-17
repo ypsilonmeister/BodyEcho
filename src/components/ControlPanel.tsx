@@ -44,6 +44,8 @@ interface ControlPanelProps {
   setTraceSpeed: (val: "slow" | "medium" | "fast") => void;
   stretchHighlights: boolean;
   setStretchHighlights: (val: boolean) => void;
+  rotate180: boolean;
+  setRotate180: (val: boolean) => void;
   devices: MediaDeviceInfo[];
   selectedDeviceId: string;
   setSelectedDeviceId: (val: string) => void;
@@ -86,6 +88,8 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   setTraceSpeed,
   stretchHighlights,
   setStretchHighlights,
+  rotate180,
+  setRotate180,
   devices,
   selectedDeviceId,
   setSelectedDeviceId,
@@ -389,6 +393,21 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             </select>
           </div>
         )}
+
+        {/* Upside-down Camera Correction */}
+        <div className="settings-group">
+          <div className="toggle-container" onClick={() => setRotate180(!rotate180)}>
+            <span className="toggle-label">カメラを180°回転 (Rotate Camera)</span>
+            <label className="switch">
+              <input
+                type="checkbox"
+                checked={rotate180}
+                onChange={() => {}}
+              />
+              <span className="slider-round"></span>
+            </label>
+          </div>
+        </div>
 
         {/* Audio Volume Controls */}
         <div className="settings-group">

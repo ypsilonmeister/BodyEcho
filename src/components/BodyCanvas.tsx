@@ -33,6 +33,8 @@ interface BodyCanvasProps {
   onResetTriggered: () => void;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraBackground: "calibration" | "always" | "never";
+  // `landmarks` arrive already rotated; this also rotates the camera video.
+  rotate180: boolean;
   gameMode: boolean;
   setGameMode: (val: boolean) => void;
   gameType: GameType;
@@ -64,6 +66,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   onResetTriggered,
   videoRef,
   cameraBackground,
+  rotate180,
   gameMode,
   setGameMode,
   gameType,
@@ -126,6 +129,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   const autoCalibModeRef = useRef(autoCalibMode);
   const videoElementRef = useRef<HTMLVideoElement | null>(null);
   const cameraBackgroundRef = useRef(cameraBackground);
+  const rotate180Ref = useRef(rotate180);
   const gameModeRef = useRef(gameMode);
   const setGameModeRef = useRef(setGameMode);
   const gameTypeRef = useRef(gameType);
@@ -152,6 +156,12 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     autoCalibModeRef.current = autoCalibMode;
     videoElementRef.current = videoRef.current;
     cameraBackgroundRef.current = cameraBackground;
+    if (rotate180Ref.current !== rotate180) {
+      // Don't lerp or draw trails from the old orientation to the new one.
+      smoothedJointsRef.current.fill(null);
+      trailsRef.current = createJointTrails();
+      rotate180Ref.current = rotate180;
+    }
     gameModeRef.current = gameMode;
     setGameModeRef.current = setGameMode;
     gameTypeRef.current = gameType;
@@ -165,7 +175,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     kanjiCharRef.current = kanjiChar;
     kanjiHandRef.current = kanjiHand;
     setKanjiCharRef.current = setKanjiChar;
-  }, [landmarks, calibrated, showTrails, theme, autoCalibMode, videoRef, cameraBackground, gameMode, setGameMode, gameType, setGameType, traceHand, tracePathType, traceSpeed, stretchHighlights, onResetTriggered, setCalibrated, kanjiChar, kanjiHand, setKanjiChar]);
+  }, [landmarks, calibrated, showTrails, theme, autoCalibMode, videoRef, cameraBackground, rotate180, gameMode, setGameMode, gameType, setGameType, traceHand, tracePathType, traceSpeed, stretchHighlights, onResetTriggered, setCalibrated, kanjiChar, kanjiHand, setKanjiChar]);
 
   // Refresh cached theme colors whenever the theme changes
   useEffect(() => {
@@ -259,6 +269,10 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         ctx.save();
         ctx.translate(width, 0);
         ctx.scale(-1, 1);
+        if (rotate180Ref.current) {
+          ctx.translate(width, height);
+          ctx.scale(-1, -1);
+        }
         ctx.globalAlpha = 0.25;
         ctx.drawImage(videoElementRef.current, 0, 0, width, height);
         ctx.restore();
