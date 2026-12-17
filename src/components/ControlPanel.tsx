@@ -396,17 +396,17 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
 
         {/* Upside-down Camera Correction */}
         <div className="settings-group">
-          <div className="toggle-container" onClick={() => setRotate180(!rotate180)}>
+          <label className="toggle-container">
             <span className="toggle-label">カメラを180°回転 (Rotate Camera)</span>
-            <label className="switch">
+            <span className="switch">
               <input
                 type="checkbox"
                 checked={rotate180}
-                onChange={() => {}}
+                onChange={(e) => setRotate180(e.target.checked)}
               />
               <span className="slider-round"></span>
-            </label>
-          </div>
+            </span>
+          </label>
         </div>
 
         {/* Audio Volume Controls */}

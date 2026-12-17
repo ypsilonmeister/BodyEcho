@@ -16,6 +16,7 @@ npm run dev          # Vite dev server
 npm run build        # tsc -b (typecheck) then vite build
 npm run lint         # eslint .
 npm test             # vitest run
+npm run test:e2e     # Playwright (e2e/*.e2e.ts) against the build; run `npm run build` first
 npm run preview      # preview production build
 
 npx vitest run src/utils/canvasDraw.test.ts   # single test file
@@ -25,7 +26,7 @@ npx vitest run -t "T-POSE"                    # tests matching a name
 `npm run dev` and `npm run build` first prepare `public/mediapipe/` (see "MediaPipe assets"). The lite model is downloaded from Google Storage when no copy with the expected hash is there, so that step needs network access.
 
 - TypeScript runs side by side: `tsc` (used by `npm run build` and CI) is TypeScript 7 from the `@typescript/native` alias, while the `typescript` package is `@typescript/typescript6` (TS 6 API) because typescript-eslint 8 does not support TS 7.0. Drop the alias once typescript-eslint supports the TS 7 API.
-- CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests (Node 22): `npm ci` → `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build`.
+- CI: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests (Node 22): `npm ci` → `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build` → `npm run test:e2e`.
 - Deploy: [.github/workflows/deploy.yml](.github/workflows/deploy.yml) runs on push to `main`/`master` (or manually) → lint, build, GitHub Pages. It does not run tests.
 - Vite `base` is `/BodyEcho/`, so the app is served from a subpath — keep this in mind for any absolute asset URLs (use `import.meta.env.BASE_URL`).
 
@@ -103,7 +104,7 @@ Spec documents in [docs/](docs/) exist only for the base mirror, `trace` and `ka
 
 ## Tests
 
-Vitest, no separate Vitest config (it loads `vite.config.ts`). Test files sit next to their sources and cover pure logic only: `calculateAngle`, `gamePoses[].checkMatch`, `getTracePathPoint`, `isCommandMet`. Rendering, React components, camera and MediaPipe have no automated tests.
+Vitest, no separate Vitest config (it loads `vite.config.ts`). Test files sit next to their sources and cover pure logic only: `calculateAngle`, `gamePoses[].checkMatch`, `getTracePathPoint`, `isCommandMet`. Rendering, React components, camera and MediaPipe have no Vitest tests; the only browser test is `e2e/rotate180.e2e.ts` (the rotation toggle).
 
 ## Conventions
 

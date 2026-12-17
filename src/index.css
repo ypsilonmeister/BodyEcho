@@ -209,6 +209,22 @@ body, html {
   margin-bottom: 8px;
 }
 
+/* A toggle row that is itself the <label>: undo the group label styles, and
+   keep the switch aligned with the other rows. */
+.settings-group label.toggle-container {
+  display: flex;
+  margin-bottom: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  color: inherit;
+}
+
+.toggle-container > span.switch {
+  margin-bottom: 8px;
+}
+
 /* Control Elements styling */
 .theme-selector {
   display: grid;
