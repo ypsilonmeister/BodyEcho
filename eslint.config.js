@@ -41,7 +41,6 @@ export default defineConfig([
       'src/components/games/useCatchDodgeGame.ts',
       'src/components/games/useKanjiWritingGame.ts',
       'src/components/games/usePoseMatchingGame.ts',
-      'src/components/games/useSlowTraceGame.ts',
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
