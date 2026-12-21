@@ -1,6 +1,9 @@
 import { useRef, useEffect } from "react";
+import type { RefObject } from "react";
 import { audioSynth } from "../../utils/audioSynth";
 import { CANVAS_FONT_SANS, CANVAS_FONT_MONO } from "../../utils/canvasDraw";
+import type { BodyJoints } from "../../utils/bodyJoints";
+import type { Particle, ThemeColors } from "../../types";
 
 // The fixed course anchor, snapshotted once at countdown so the path does NOT
 // follow the body during play (イライラ棒 = trace a still course with a moving
@@ -136,7 +139,7 @@ export const useSlowTraceGame = ({
 
   // Compute a course anchor from the live shoulders; falls back to screen
   // center when shoulders aren't visible (mirrors the old fallback path).
-  const computeAnchor = (joints: any, width: number, height: number): TraceAnchor => {
+  const computeAnchor = (joints: BodyJoints, width: number, height: number): TraceAnchor => {
     if (joints.lShoulder && joints.rShoulder) {
       return {
         xMid: (joints.lShoulder.x + joints.rShoulder.x) / 2,
@@ -154,11 +157,11 @@ export const useSlowTraceGame = ({
 
   const updateAndDrawTraceGame = (
     ctx: CanvasRenderingContext2D,
-    joints: any,
+    joints: BodyJoints,
     width: number,
     height: number,
-    colors: any,
-    particlesRef: React.MutableRefObject<any[]>
+    colors: ThemeColors,
+    particlesRef: RefObject<Particle[]>
   ) => {
     const state = traceStateRef.current;
     const now = Date.now();
