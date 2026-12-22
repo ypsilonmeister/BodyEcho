@@ -1,12 +1,16 @@
 import { useEffect, useState, useRef } from "react";
 import { audioSynth } from "../../utils/audioSynth";
 import { calculateAngle } from "../../utils/canvasDraw";
+import type { BodyJoints } from "../../utils/bodyJoints";
+import type { Landmark, ThemeColors } from "../../types";
+
+type PoseJoints = Partial<Record<keyof BodyJoints, Pick<Landmark, "x" | "y"> | null>>;
 
 export interface Pose {
   name: string;
   japaneseName: string;
   description: string;
-  checkMatch: (joints: any, height: number, width: number) => boolean;
+  checkMatch: (joints: PoseJoints, height: number, width: number) => boolean;
   drawSilhouette: (ctx: CanvasRenderingContext2D, width: number, height: number, color: string) => void;
 }
 
@@ -15,7 +19,7 @@ export const gamePoses: Pose[] = [
     name: "T-POSE",
     japaneseName: "Tのポーズ",
     description: "両うでをヨコにまっすぐ広げてね！",
-    checkMatch: (joints: any, _height: number) => {
+    checkMatch: (joints: PoseJoints, _height: number) => {
       if (!joints.lShoulder || !joints.rShoulder || !joints.lElbow || !joints.rElbow || !joints.lWrist || !joints.rWrist) return false;
       
       // Calculate arm straightness
@@ -74,7 +78,7 @@ export const gamePoses: Pose[] = [
     name: "STAR POSE",
     japaneseName: "星のポーズ",
     description: "手足を大きく広げて、お星さまになろう！",
-    checkMatch: (joints: any, _height: number, _width: number) => {
+    checkMatch: (joints: PoseJoints, _height: number, _width: number) => {
       if (!joints.lShoulder || !joints.rShoulder || !joints.lWrist || !joints.rWrist || !joints.lAnkle || !joints.rAnkle) return false;
       
       // Use shoulder width as a dynamic reference to scale matching thresholds
@@ -131,7 +135,7 @@ export const gamePoses: Pose[] = [
     name: "FLAMINGO",
     japaneseName: "フラミンゴのポーズ",
     description: "片足で立って、もう片方のヒザを曲げてキープしてね！",
-    checkMatch: (joints: any, _height: number) => {
+    checkMatch: (joints: PoseJoints, _height: number) => {
       if (!joints.lHip || !joints.rHip || !joints.lKnee || !joints.rKnee || !joints.lAnkle || !joints.rAnkle || !joints.lShoulder || !joints.rShoulder) return false;
       
       const lKneeAngle = calculateAngle(joints.lHip, joints.lKnee, joints.lAnkle);
@@ -185,7 +189,7 @@ export const gamePoses: Pose[] = [
     name: "ARCHER",
     japaneseName: "弓矢のポーズ",
     description: "片うでをまっすぐ伸ばし、もう片方のうでをグッと引いてね！",
-    checkMatch: (joints: any, _height: number) => {
+    checkMatch: (joints: PoseJoints, _height: number) => {
       if (!joints.lShoulder || !joints.rShoulder || !joints.lElbow || !joints.rElbow || !joints.lWrist || !joints.rWrist) return false;
 
       const lArmAngle = calculateAngle(joints.lShoulder, joints.lElbow, joints.lWrist);
@@ -243,7 +247,7 @@ export const gamePoses: Pose[] = [
     name: "CACTUS",
     japaneseName: "サボテンのポーズ",
     description: "両ひじをヨコに上げて、手をピンと立ててね！",
-    checkMatch: (joints: any, _height: number) => {
+    checkMatch: (joints: PoseJoints, _height: number) => {
       if (!joints.lShoulder || !joints.rShoulder || !joints.lElbow || !joints.rElbow || !joints.lWrist || !joints.rWrist) return false;
 
       const shoulderDist = Math.hypot(
@@ -304,7 +308,7 @@ export const gamePoses: Pose[] = [
     name: "SQUAT",
     japaneseName: "すもうのポーズ",
     description: "足を広げて、ひざをまげて こしを落とそう！",
-    checkMatch: (joints: any, _height: number) => {
+    checkMatch: (joints: PoseJoints, _height: number) => {
       if (!joints.lHip || !joints.rHip || !joints.lKnee || !joints.rKnee || !joints.lAnkle || !joints.rAnkle || !joints.lShoulder || !joints.rShoulder) return false;
 
       const lKneeAngle = calculateAngle(joints.lHip, joints.lKnee, joints.lAnkle);
@@ -393,12 +397,12 @@ export const usePoseMatchingGame = ({ autoCalibMode }: UsePoseMatchingGameProps)
 
   const updateAndDrawPoseGame = (
     ctx: CanvasRenderingContext2D,
-    joints: any,
+    joints: BodyJoints,
     width: number,
     height: number,
-    colors: any,
+    colors: ThemeColors,
     jointRadius: number,
-    triggerFireworks: (centerX: number, centerY: number, colors: any) => void
+    triggerFireworks: (centerX: number, centerY: number, colors: ThemeColors) => void
   ) => {
     // Draw target dotted silhouette
     ctx.save();
