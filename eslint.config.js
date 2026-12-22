@@ -40,7 +40,6 @@ export default defineConfig([
       'src/components/games/useBalloonPopGame.ts',
       'src/components/games/useCatchDodgeGame.ts',
       'src/components/games/useKanjiWritingGame.ts',
-      'src/components/games/usePoseMatchingGame.ts',
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'off',
