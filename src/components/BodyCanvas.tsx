@@ -10,6 +10,7 @@ import useResetGesture from "../hooks/useResetGesture";
 import { createSmoothedJoints, getBodyJoints, updateSmoothedJoints } from "../utils/bodyJoints";
 import { updateAndDrawParticles, updateAndDrawRipples } from "../utils/canvasDraw";
 import { rotateLandmarks180 } from "../utils/cameraRotation";
+import { createFrameLimiter } from "../utils/frameLimiter";
 import { createJointTrails, drawJointTrails, updateJointTrails } from "../utils/jointTrails";
 import { getKanjiLayout, getAirButtonRadius } from "../utils/kanjiLayout";
 import { drawKanjiGuide } from "../utils/overlayDraw";
@@ -236,10 +237,11 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     spawnTrailSparkles(particlesRef.current, x, y, color, speed);
   }, []);
 
-  // Continuous render loop. Created once: every dependency below is a
+  // Continuous render loop, capped at 60 FPS. Created once: every dependency below is a
   // stable callback, and props are read through the refs synced above.
   useEffect(() => {
     let animationFrameId: number;
+    const isFrameDue = createFrameLimiter();
     // Rotated copy of the latest pose, rebuilt only when the pose changes.
     let rotatedFrom: PoseLandmarks | null = null;
     let rotated: PoseLandmarks | null = null;
@@ -399,9 +401,9 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       }
     };
 
-    const tick = () => {
+    const tick = (now: number) => {
       animationFrameId = requestAnimationFrame(tick);
-      drawFrame();
+      if (isFrameDue(now)) drawFrame();
     };
     animationFrameId = requestAnimationFrame(tick);
 
