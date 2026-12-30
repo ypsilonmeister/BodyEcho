@@ -79,6 +79,27 @@ const config = defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         globIgnores: ['**/node_modules/**/*', 'mediapipe/**'],
         runtimeCaching: [
+          // Same-origin MediaPipe files (the wasm alone is about 15 MB): too big
+          // to precache, but worth keeping after the first start. The wasm path has the package
+          // version in it; the model cache name has the model hash.
+          {
+            urlPattern: /\/BodyEcho\/mediapipe\/[^/]+\/wasm\//,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'mediapipe-local-wasm',
+              expiration: { maxEntries: 8 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            urlPattern: /\/BodyEcho\/mediapipe\/pose_landmarker_lite\.task$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: `mediapipe-local-model-${liteModelSha256.slice(0, 8)}`,
+              expiration: { maxEntries: 1 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\//i,
             handler: 'StaleWhileRevalidate',

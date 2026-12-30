@@ -54,7 +54,7 @@ The app is a single-page React app with **one continuous canvas render loop** th
 - Version bumps: the Wasm path and CDN URL follow the installed package version automatically. A lite model change needs `liteModelCdn` and `liteModelSha256` in `vite.config.ts`; `full`/`heavy` URLs are in `poseTracker.ts`.
 
 ### PWA
-`vite-plugin-pwa` in `vite.config.ts` (`registerType: 'autoUpdate'`, inline registration, `display: 'standalone'`). The service worker precaches the built `js/css/html/ico/png/svg` files but **excludes `mediapipe/**`**. Runtime caching covers Google Fonts, `cdn.jsdelivr.net` (CacheFirst) and `storage.googleapis.com/mediapipe-models/` (CacheFirst). No rule covers the same-origin `mediapipe/` files, so don't assume pose tracking works offline.
+`vite-plugin-pwa` in `vite.config.ts` (`registerType: 'autoUpdate'`, inline registration, `display: 'standalone'`). The service worker precaches the built `js/css/html/ico/png/svg` files but **excludes `mediapipe/**`**. Runtime caching covers Google Fonts, `cdn.jsdelivr.net` (CacheFirst) and `storage.googleapis.com/mediapipe-models/` (CacheFirst). It also covers the same-origin `mediapipe/` wasm and lite model (CacheFirst; the model cache name carries the model hash). Offline pose tracking has not been verified.
 
 ### The render loop pattern (critical to understand before editing BodyCanvas)
 The `requestAnimationFrame` loop in `BodyCanvas` is created **once** in a `useEffect` whose dependencies are all stable, so it keeps the closures from the first render. Therefore:

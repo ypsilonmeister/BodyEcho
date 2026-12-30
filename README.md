@@ -59,7 +59,7 @@
 
 * アプリ本体（ビルドされた HTML / JS / CSS / アイコン）は事前キャッシュされます。
 * Google Fonts と、CDN から取得した MediaPipe のファイル（jsdelivr の WASM、Google Storage のモデル）は、Service Worker が有効な状態で取得したときに実行時キャッシュされます。
-* 同一オリジンで配信する `mediapipe/` 以下の WASM と lite モデルは、Service Worker のキャッシュ対象外です。そのため、オフラインでの姿勢トラッキングは保証していません。
+* 同一オリジンで配信する `mediapipe/` 以下の WASM と lite モデルは、事前キャッシュせず、初回に取得したものを実行時キャッシュします。オフラインでの姿勢トラッキングは未確認です。
 
 ---
 
