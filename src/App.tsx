@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { 
   Camera, 
   AlertCircle, 
@@ -11,7 +11,7 @@ import ControlPanel from "./components/ControlPanel";
 import { poseTracker, PoseSetupError } from "./utils/poseTracker";
 import type { PoseComplexity, PoseLandmarks } from "./utils/poseTracker";
 import { audioSynth } from "./utils/audioSynth";
-import { loadRotate180, rotateLandmarks180, saveRotate180 } from "./utils/cameraRotation";
+import { loadRotate180, saveRotate180 } from "./utils/cameraRotation";
 
 // Browser and internal error messages are English: they stay in the console.
 const getErrorMessage = (err: unknown, fallback: string) => {
@@ -55,8 +55,15 @@ function App() {
   const [cameraDenied, setCameraDenied] = useState<boolean>(false);
   const [modelError, setModelError] = useState<string | null>(null);
   
-  // Detection results
-  const [landmarks, setLandmarks] = useState<PoseLandmarks | null>(null);
+  // Detection results. The landmarks change up to 30 times a second and only
+  // the canvas loop reads them, so they stay in a ref; React re-renders only
+  // when a pose appears or disappears.
+  const landmarksRef = useRef<PoseLandmarks | null>(null);
+  const [hasPose, setHasPose] = useState<boolean>(false);
+  const publishLandmarks = useCallback((next: PoseLandmarks | null) => {
+    landmarksRef.current = next;
+    setHasPose(!!next && next.length > 0);
+  }, []);
   const [calibrated, setCalibrated] = useState<boolean>(false);
   
   // UI Panels toggles
@@ -79,12 +86,6 @@ function App() {
   useEffect(() => {
     saveRotate180(rotate180);
   }, [rotate180]);
-
-  // Converted here, before smoothing, calibration and games see the pose.
-  const orientedLandmarks = useMemo(
-    () => (rotate180 && landmarks ? rotateLandmarks180(landmarks) : landmarks),
-    [rotate180, landmarks]
-  );
 
   useEffect(() => {
     audioSynth.setVolume(volume);
@@ -144,7 +145,7 @@ function App() {
             poseTracker.startTracking(
               videoRef.current,
               (results) => {
-                setLandmarks(results.landmarks);
+                publishLandmarks(results.landmarks);
               },
               (err) => {
                 console.error(err);
@@ -155,7 +156,7 @@ function App() {
         } catch (err) {
           console.error(err);
           poseTracker.stopCamera();
-          setLandmarks(null);
+          publishLandmarks(null);
           setCalibrated(false);
           setIsCameraActive(false);
           setModelError(getErrorMessage(err, "姿勢トラッキングの設定を変更できませんでした。"));
@@ -166,7 +167,7 @@ function App() {
 
       reloadModel();
     }
-  }, [complexity, isCameraActive]);
+  }, [complexity, isCameraActive, publishLandmarks]);
 
   // Hot-reload camera stream when selected camera device ID changes (excluding initial selection)
   useEffect(() => {
@@ -184,7 +185,7 @@ function App() {
             poseTracker.startTracking(
               videoRef.current,
               (results) => {
-                setLandmarks(results.landmarks);
+                publishLandmarks(results.landmarks);
               },
               (err) => {
                 console.error(err);
@@ -205,7 +206,7 @@ function App() {
 
       reloadCamera();
     }
-  }, [selectedDeviceId, isCameraActive]);
+  }, [selectedDeviceId, isCameraActive, publishLandmarks]);
 
   // Handle cleanup on unmount
   useEffect(() => {
@@ -256,7 +257,7 @@ function App() {
         poseTracker.startTracking(
           videoRef.current,
           (results) => {
-            setLandmarks(results.landmarks);
+            publishLandmarks(results.landmarks);
           },
           (err) => {
             console.error(err);
@@ -282,7 +283,7 @@ function App() {
    */
   const handleResetTriggered = () => {
     setFlashActive(true);
-    setLandmarks(null);
+    publishLandmarks(null);
     setCalibrated(false);
     setTimeout(() => {
       setFlashActive(false);
@@ -293,7 +294,7 @@ function App() {
   const getStatusText = () => {
     if (!isCameraActive) return "STANDBY";
     if (isModelLoading) return "LOADING ASSETS";
-    if (!landmarks || landmarks.length === 0) return "OUT OF FRAME";
+    if (!hasPose) return "OUT OF FRAME";
     if (!calibrated) return "CALIBRATING";
     return "ACTIVE";
   };
@@ -402,7 +403,7 @@ function App() {
         }}>
           <div className={`status-dot ${
             calibrated ? "active" : 
-            landmarks && landmarks.length > 0 ? "calibrating" : ""
+            hasPose ? "calibrating" : ""
           }`} />
           <span className="status-text">{getStatusText()}</span>
         </div>
@@ -411,7 +412,7 @@ function App() {
       {/* Floating interactive drawing canvas */}
       {isCameraActive && (
         <BodyCanvas
-          landmarks={orientedLandmarks}
+          landmarksRef={landmarksRef}
           rotate180={rotate180}
           calibrated={calibrated}
           setCalibrated={setCalibrated}

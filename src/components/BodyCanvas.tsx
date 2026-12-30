@@ -9,6 +9,7 @@ import useMeasuredHeight from "../hooks/useMeasuredHeight";
 import useResetGesture from "../hooks/useResetGesture";
 import { createSmoothedJoints, getBodyJoints, updateSmoothedJoints } from "../utils/bodyJoints";
 import { updateAndDrawParticles, updateAndDrawRipples } from "../utils/canvasDraw";
+import { rotateLandmarks180 } from "../utils/cameraRotation";
 import { createJointTrails, drawJointTrails, updateJointTrails } from "../utils/jointTrails";
 import { getKanjiLayout, getAirButtonRadius } from "../utils/kanjiLayout";
 import { drawKanjiGuide } from "../utils/overlayDraw";
@@ -24,7 +25,8 @@ import type { GameType, Particle, Ripple, ThemeColors } from "../types";
 import type { PoseLandmarks } from "../utils/poseTracker";
 
 interface BodyCanvasProps {
-  landmarks: PoseLandmarks | null;
+  // Latest raw pose. A ref, so that a new pose does not re-render React.
+  landmarksRef: React.RefObject<PoseLandmarks | null>;
   calibrated: boolean;
   setCalibrated: (val: boolean) => void;
   showTrails: boolean;
@@ -33,7 +35,7 @@ interface BodyCanvasProps {
   onResetTriggered: () => void;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   cameraBackground: "calibration" | "always" | "never";
-  // `landmarks` arrive already rotated; this also rotates the camera video.
+  // Rotates both the landmarks and the camera video by 180°.
   rotate180: boolean;
   gameMode: boolean;
   setGameMode: (val: boolean) => void;
@@ -57,7 +59,7 @@ interface BodyCanvasProps {
  * game overlays.
  */
 export const BodyCanvas: React.FC<BodyCanvasProps> = ({
-  landmarks,
+  landmarksRef,
   calibrated,
   setCalibrated,
   showTrails,
@@ -122,7 +124,6 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   });
 
   // Sync props and state into refs to avoid recreating the continuous 60fps render loop
-  const landmarksRef = useRef(landmarks);
   const calibratedRef = useRef(calibrated);
   const showTrailsRef = useRef(showTrails);
   const themeRef = useRef(theme);
@@ -149,7 +150,6 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
   const colorsRef = useRef<ThemeColors | null>(null);
 
   useEffect(() => {
-    landmarksRef.current = landmarks;
     calibratedRef.current = calibrated;
     showTrailsRef.current = showTrails;
     themeRef.current = theme;
@@ -175,7 +175,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     kanjiCharRef.current = kanjiChar;
     kanjiHandRef.current = kanjiHand;
     setKanjiCharRef.current = setKanjiChar;
-  }, [landmarks, calibrated, showTrails, theme, autoCalibMode, videoRef, cameraBackground, rotate180, gameMode, setGameMode, gameType, setGameType, traceHand, tracePathType, traceSpeed, stretchHighlights, onResetTriggered, setCalibrated, kanjiChar, kanjiHand, setKanjiChar]);
+  }, [calibrated, showTrails, theme, autoCalibMode, videoRef, cameraBackground, rotate180, gameMode, setGameMode, gameType, setGameType, traceHand, tracePathType, traceSpeed, stretchHighlights, onResetTriggered, setCalibrated, kanjiChar, kanjiHand, setKanjiChar]);
 
   // Refresh cached theme colors whenever the theme changes
   useEffect(() => {
@@ -236,23 +236,20 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
     spawnTrailSparkles(particlesRef.current, x, y, color, speed);
   }, []);
 
-  // Continuous 60 FPS render loop. Created once: every dependency below is a
+  // Continuous render loop. Created once: every dependency below is a
   // stable callback, and props are read through the refs synced above.
   useEffect(() => {
     let animationFrameId: number;
+    // Rotated copy of the latest pose, rebuilt only when the pose changes.
+    let rotatedFrom: PoseLandmarks | null = null;
+    let rotated: PoseLandmarks | null = null;
 
-    const render = () => {
+    const drawFrame = () => {
       const canvas = canvasRef.current;
-      if (!canvas) {
-        animationFrameId = requestAnimationFrame(render);
-        return;
-      }
+      if (!canvas) return;
 
       const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        animationFrameId = requestAnimationFrame(render);
-        return;
-      }
+      if (!ctx) return;
 
       const width = canvas.width / (window.devicePixelRatio || 1);
       const height = canvas.height / (window.devicePixelRatio || 1);
@@ -290,13 +287,19 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
         drawCalibrationOverlay(ctx, width, height, colors);
       }
 
-      const activeLandmarks = landmarksRef.current;
+      let activeLandmarks = landmarksRef.current;
+      if (rotate180Ref.current && activeLandmarks) {
+        if (activeLandmarks !== rotatedFrom) {
+          rotatedFrom = activeLandmarks;
+          rotated = rotateLandmarks180(activeLandmarks);
+        }
+        activeLandmarks = rotated;
+      }
 
       if (!activeLandmarks || activeLandmarks.length === 0) {
         cancelCalibration();
         cancelReset();
         smoothedJointsRef.current.fill(null);
-        animationFrameId = requestAnimationFrame(render);
         return;
       }
 
@@ -394,11 +397,13 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
           drawResetRing(ctx, joints.nose, height, colors);
         }
       }
-
-      animationFrameId = requestAnimationFrame(render);
     };
 
-    render();
+    const tick = () => {
+      animationFrameId = requestAnimationFrame(tick);
+      drawFrame();
+    };
+    animationFrameId = requestAnimationFrame(tick);
 
     return () => {
       cancelAnimationFrame(animationFrameId);
@@ -406,6 +411,7 @@ export const BodyCanvas: React.FC<BodyCanvasProps> = ({
       cancelReset();
     };
   }, [
+    landmarksRef,
     checkCalibration,
     cancelCalibration,
     drawCalibrationOverlay,
